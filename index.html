@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>What a Day</title>
+    <link rel="icon" href="./bg.png" type="image/png">
+    <style>
+        :root {
+            /* 配色升级：更清新的抹茶绿 */
+            --primary: #66bb6a;
+            --primary-dark: #43a047;
+            --accent: #dcedc8;
+            --text-main: #2d3436;
+            --text-sub: #636e72;
+
+            /* 高级毛玻璃参数 */
+            --glass-bg: rgba(255, 255, 255, 0.65);
+            --glass-border: rgba(255, 255, 255, 0.8);
+            --shadow-light: 0 10px 40px rgba(0, 0, 0, 0.1);
+            --shadow-hover: 0 15px 35px rgba(50, 150, 50, 0.15);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+        }
+
+        body {
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            /* 背景图 */
+            background: url('./bg.png') no-repeat center center fixed;
+            background-size: cover;
+        }
+
+        /* 背景微调，让文字更易读 */
+        body::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.2) 100%);
+            z-index: -1;
+        }
+
+        /* --- 主卡片容器 --- */
+        .container {
+            width: 360px;
+            height: 620px;
+            background: var(--glass-bg);
+            /* iOS 风格的高级模糊 */
+            backdrop-filter: blur(20px) saturate(180%);
+            -webkit-backdrop-filter: blur(20px) saturate(180%);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            box-shadow: var(--shadow-light);
+            display: flex;
+            flex-direction: column;
+            padding: 30px 24px;
+            position: relative;
+            overflow: hidden;
+            animation: popUp 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+            transition: opacity 0.3s ease;
+        }
+
+        /* 隐身状态 */
+        .container.hiding {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* 卡片位置 — 瞬间到位（无过渡，隐身时切换） */
+        .container.pos-left {
+            transform: translateX(calc(-44vw + 200px));
+        }
+
+        .container.pos-center {
+            transform: translateX(0);
+        }
+
+        .container.pos-right {
+            transform: translateX(calc(44vw - 200px));
+        }
+
+        @keyframes popUp {
+            0% {
+                transform: scale(0.9) translateY(40px);
+                opacity: 0;
+            }
+
+            100% {
+                transform: scale(1) translateY(0);
+                opacity: 1;
+            }
+        }
+
+        /* --- 头部区域 --- */
+        header {
+            margin-bottom: 24px;
+        }
+
+        .header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            margin-bottom: 10px;
+        }
+
+        .header-top .left-group {
+            display: flex;
+            align-items: flex-end;
+            gap: 10px;
+        }
+
+        /* 背景更换按钮 */
+        .bg-upload-btn {
+            background: rgba(255, 255, 255, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.8);
+            border-radius: 10px;
+            width: 32px;
+            height: 32px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
+
+        .bg-upload-btn:hover {
+            background: rgba(255, 255, 255, 0.9);
+            transform: scale(1.1);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .bg-upload-btn svg {
+            width: 16px;
+            height: 16px;
+            fill: #666;
+            transition: 0.3s;
+        }
+
+        .bg-upload-btn:hover svg {
+            fill: var(--primary);
+        }
+
+        #bgFileInput {
+            display: none;
+        }
+
+        /* 重置背景按钮 */
+        .bg-reset-btn {
+            background: rgba(255, 255, 255, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.8);
+            border-radius: 10px;
+            width: 32px;
+            height: 32px;
+            cursor: pointer;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            transition: 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            font-size: 14px;
+            color: #666;
+        }
+
+        .bg-reset-btn:hover {
+            background: rgba(255, 100, 100, 0.2);
+            transform: scale(1.1);
+            color: #e74c3c;
+        }
+
+        /* 位置切换按钮组 — 右下角浮动 */
+        .pos-toggle-group {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            z-index: 100;
+            display: flex;
+            gap: 2px;
+            background: rgba(255, 255, 255, 0.55);
+            border-radius: 12px;
+            padding: 4px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.7);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+        }
+
+        .pos-toggle-btn {
+            width: 32px;
+            height: 30px;
+            border: none;
+            background: transparent;
+            border-radius: 9px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: 0.25s ease;
+            color: #999;
+            font-size: 14px;
+        }
+
+        .pos-toggle-btn:hover {
+            color: #555;
+            background: rgba(255, 255, 255, 0.5);
+        }
+
+        .pos-toggle-btn.active {
+            background: #fff;
+            color: var(--primary);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+            font-weight: 700;
+        }
+
+        /* 格言面板 — 屏幕正下方 */
+        .quote-panel {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 100;
+            max-width: 600px;
+            width: auto;
+            padding: 14px 24px;
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.55);
+            backdrop-filter: blur(16px) saturate(180%);
+            -webkit-backdrop-filter: blur(16px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.7);
+            box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: all 0.35s cubic-bezier(0.25, 0.8, 0.25, 1);
+            user-select: none;
+        }
+
+        .quote-panel:hover {
+            background: rgba(255, 255, 255, 0.75);
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.1);
+            transform: translateX(-50%) translateY(-2px);
+        }
+
+        .quote-text {
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text-main);
+            letter-spacing: 0.5px;
+            line-height: 1.6;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+
+        .quote-hint {
+            font-size: 16px;
+            color: var(--primary);
+            opacity: 0.6;
+            flex-shrink: 0;
+            transition: transform 0.3s ease;
+        }
+
+        .quote-panel:hover .quote-hint {
+            transform: rotate(180deg);
+        }
+
+        /* 格言切换动画 */
+        .quote-text.switching {
+            opacity: 0;
+            transform: translateY(-10px);
+        }
+
+        h1 {
+            font-size: 26px;
+            font-weight: 800;
+            color: var(--text-main);
+            letter-spacing: -0.5px;
+        }
+
+        .date {
+            font-size: 13px;
+            color: var(--text-sub);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        /* 进度条 */
+        .progress-container {
+            width: 100%;
+            height: 6px;
+            background: rgba(0, 0, 0, 0.05);
+            border-radius: 10px;
+            overflow: hidden;
+            margin-top: 5px;
+        }
+
+        .progress-bar {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #a5d6a7, var(--primary));
+            border-radius: 10px;
+            transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* --- 输入框区域 --- */
+        .input-group {
+            position: relative;
+            margin-bottom: 25px;
+        }
+
+        input {
+            width: 100%;
+            padding: 16px 50px 16px 20px;
+            /* 右侧留空给按钮 */
+            border-radius: 16px;
+            border: 2px solid transparent;
+            outline: none;
+            background: rgba(255, 255, 255, 0.8);
+            color: var(--text-main);
+            font-size: 15px;
+            font-weight: 500;
+            transition: 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03);
+        }
+
+        input:focus {
+            background: #fff;
+            border-color: var(--primary);
+            box-shadow: 0 4px 20px rgba(102, 187, 106, 0.2);
+        }
+
+        input::placeholder {
+            color: #b2bec3;
+        }
+
+        button.add-btn {
+            position: absolute;
+            right: 8px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: var(--primary);
+            color: white;
+            border: none;
+            width: 36px;
+            height: 36px;
+            border-radius: 12px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 4px 10px rgba(102, 187, 106, 0.4);
+        }
+
+        button.add-btn:hover {
+            background: var(--primary-dark);
+            transform: translateY(-50%) scale(1.1);
+        }
+
+        button.add-btn svg {
+            width: 20px;
+            height: 20px;
+            fill: white;
+        }
+
+        /* --- 列表区域 --- */
+        ul {
+            list-style: none;
+            overflow-y: auto;
+            flex: 1;
+            padding: 5px 2px;
+        }
+
+        /* 隐藏滚动条但保留功能 */
+        ul::-webkit-scrollbar {
+            width: 4px;
+        }
+
+        ul::-webkit-scrollbar-thumb {
+            background: rgba(0, 0, 0, 0.1);
+            border-radius: 10px;
+        }
+
+        li {
+            background: rgba(255, 255, 255, 0.75);
+            margin-bottom: 12px;
+            padding: 16px;
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+            animation: slideIn 0.4s ease forwards;
+            border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(15px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        li:hover {
+            transform: translateY(-2px) scale(1.01);
+            background: rgba(255, 255, 255, 0.95);
+            box-shadow: var(--shadow-hover);
+        }
+
+        /* 自定义复选框 */
+        .checkbox {
+            width: 22px;
+            height: 22px;
+            border: 2px solid #b2bec3;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 12px;
+            transition: 0.3s;
+            flex-shrink: 0;
+        }
+
+        .checkbox svg {
+            width: 14px;
+            height: 14px;
+            fill: white;
+            opacity: 0;
+            transform: scale(0.5);
+            transition: 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        li span {
+            flex: 1;
+            font-size: 15px;
+            color: var(--text-main);
+            transition: 0.3s;
+            font-weight: 500;
+        }
+
+        /* 完成状态 */
+        li.completed .checkbox {
+            background: var(--primary);
+            border-color: var(--primary);
+        }
+
+        li.completed .checkbox svg {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        li.completed span {
+            color: #a4b0be;
+            text-decoration: line-through;
+        }
+
+        li.completed {
+            background: rgba(255, 255, 255, 0.4);
+            box-shadow: none;
+        }
+
+        /* 删除按钮 */
+        .del-btn {
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            opacity: 0;
+            transform: translateX(10px);
+            transition: 0.3s;
+            padding: 4px;
+            border-radius: 6px;
+        }
+
+        .del-btn svg {
+            width: 18px;
+            height: 18px;
+            fill: #ff7675;
+        }
+
+        li:hover .del-btn {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        .del-btn:hover {
+            background: #ffeaea;
+        }
+
+        /* 底部 */
+        .footer {
+            margin-top: 20px;
+            text-align: center;
+            font-size: 12px;
+            color: #888;
+            font-weight: 500;
+            opacity: 0.7;
+            letter-spacing: 1px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <header>
+            <div class="header-top">
+                <div class="left-group">
+                    <h1>Daily Focus</h1>
+                    <button class="bg-upload-btn" id="bgUploadBtn" title="更换背景图片">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/>
+                        </svg>
+                    </button>
+                    <button class="bg-reset-btn" id="bgResetBtn" title="恢复默认背景">↺</button>
+                    <input type="file" id="bgFileInput" accept="image/*">
+                </div>
+                <div class="date" id="currentDate">LOADING</div>
+            </div>
+            <div class="progress-container">
+                <div class="progress-bar" id="progressBar"></div>
+            </div>
+        </header>
+
+        <div class="input-group">
+            <input type="text" id="todoInput" placeholder="写下新的计划..." autocomplete="off">
+            <button class="add-btn" id="addBtn">
+                <svg viewBox="0 0 24 24">
+                    <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
+                </svg>
+            </button>
+        </div>
+
+        <ul id="todoList"></ul>
+
+        <div class="footer">KEEP DOING</div>
+    </div>
+
+    <div class="pos-toggle-group" id="posToggleGroup" title="切换卡片位置">
+        <button class="pos-toggle-btn" data-pos="left" title="靠左">◀</button>
+        <button class="pos-toggle-btn active" data-pos="center" title="居中">■</button>
+        <button class="pos-toggle-btn" data-pos="right" title="靠右">▶</button>
+    </div>
+
+    <div class="quote-panel" id="quotePanel" title="点击切换语句">
+        <span class="quote-text" id="quoteText"></span>
+    </div>
+
+    <script src="quotes.js"></script>
+    <script>
+        // ========== 背景图片上传 & 颜色提取 ==========
+        const bgFileInput = document.getElementById('bgFileInput');
+        const bgUploadBtn = document.getElementById('bgUploadBtn');
+        const bgResetBtn = document.getElementById('bgResetBtn');
+
+        // 存储键名
+        const BG_STORAGE_KEY = 'custom_bg_image_v2';
+        const BG_COLOR_KEY = 'custom_bg_color_v2';
+
+        // RGB 转 HSL
+        function rgbToHsl(r, g, b) {
+            r /= 255; g /= 255; b /= 255;
+            const max = Math.max(r, g, b), min = Math.min(r, g, b);
+            let h, s, l = (max + min) / 2;
+            if (max === min) {
+                h = s = 0;
+            } else {
+                const d = max - min;
+                s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+                switch (max) {
+                    case r: h = ((g - b) / d + (g < b ? 6 : 0)) / 6; break;
+                    case g: h = ((b - r) / d + 2) / 6; break;
+                    case b: h = ((r - g) / d + 4) / 6; break;
+                }
+            }
+            return { h: h * 360, s: s * 100, l: l * 100 };
+        }
+
+        // HSL 转 RGB 字符串
+        function hslToRgbStr(h, s, l) {
+            s /= 100; l /= 100;
+            const a = s * Math.min(l, 1 - l);
+            const f = n => {
+                const k = (n + h / 30) % 12;
+                const color = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+                return Math.round(255 * color);
+            };
+            return `rgb(${f(0)}, ${f(8)}, ${f(4)})`;
+        }
+
+        // 从图片提取主色调
+        function extractDominantColor(imageSrc, callback) {
+            const img = new Image();
+            img.onload = function () {
+                const canvas = document.createElement('canvas');
+                const size = 100;
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, size, size);
+                const imageData = ctx.getImageData(0, 0, size, size);
+                const pixels = imageData.data;
+
+                // 颜色量化桶
+                const buckets = {};
+                const step = 32; // 8 级/通道 → 512 个桶
+
+                for (let i = 0; i < pixels.length; i += 4) {
+                    const r = pixels[i];
+                    const g = pixels[i + 1];
+                    const b = pixels[i + 2];
+                    const a = pixels[i + 3];
+
+                    // 跳过透明 / 过暗 / 过亮像素
+                    if (a < 128) continue;
+                    const brightness = (r + g + b) / 3;
+                    if (brightness < 20 || brightness > 235) continue;
+
+                    const rb = Math.floor(r / step);
+                    const gb = Math.floor(g / step);
+                    const bb = Math.floor(b / step);
+                    const key = `${rb},${gb},${bb}`;
+
+                    if (!buckets[key]) {
+                        buckets[key] = { count: 0, r: 0, g: 0, b: 0 };
+                    }
+                    buckets[key].count++;
+                    buckets[key].r += r;
+                    buckets[key].g += g;
+                    buckets[key].b += b;
+                }
+
+                // 找像素最多的桶
+                let maxBucket = null;
+                let maxCount = 0;
+                for (const key in buckets) {
+                    if (buckets[key].count > maxCount) {
+                        maxCount = buckets[key].count;
+                        maxBucket = buckets[key];
+                    }
+                }
+
+                if (maxBucket && maxCount > 5) {
+                    const r = Math.round(maxBucket.r / maxCount);
+                    const g = Math.round(maxBucket.g / maxCount);
+                    const b = Math.round(maxBucket.b / maxCount);
+                    callback({ r, g, b });
+                } else {
+                    callback(null);
+                }
+            };
+            img.onerror = () => callback(null);
+            img.src = imageSrc;
+        }
+
+        // 根据主色更新 CSS 变量
+        function updateThemeColors(r, g, b) {
+            const root = document.documentElement;
+            const { h, s, l } = rgbToHsl(r, g, b);
+
+            // 主色：保持原色调，调整饱和度到 45%-65%，亮度到 50%-60%
+            const primaryS = Math.max(40, Math.min(65, s));
+            const primaryL = Math.max(45, Math.min(60, l));
+            const primary = hslToRgbStr(h, primaryS, primaryL);
+
+            // 深色：亮度降低 15%
+            const darkL = Math.max(20, primaryL - 15);
+            const primaryDark = hslToRgbStr(h, primaryS, darkL);
+
+            // 强调色：非常淡的版本
+            const accentL = Math.min(95, primaryL + 35);
+            const accentS = Math.max(15, primaryS - 20);
+            const accent = hslToRgbStr(h, accentS, accentL);
+
+            root.style.setProperty('--primary', primary);
+            root.style.setProperty('--primary-dark', primaryDark);
+            root.style.setProperty('--accent', accent);
+        }
+
+        // 重置为默认主题色
+        function resetThemeColors() {
+            const root = document.documentElement;
+            root.style.removeProperty('--primary');
+            root.style.removeProperty('--primary-dark');
+            root.style.removeProperty('--accent');
+        }
+
+        // 应用背景图片
+        function applyBackground(imageDataUrl) {
+            document.body.style.backgroundImage = `url('${imageDataUrl}')`;
+            // 同步更新 favicon
+            const favicon = document.querySelector('link[rel="icon"]');
+            if (favicon) favicon.href = imageDataUrl;
+            // 保存到 localStorage
+            try {
+                localStorage.setItem(BG_STORAGE_KEY, imageDataUrl);
+            } catch (e) {
+                console.warn('背景图片过大，无法保存到本地存储');
+            }
+            bgResetBtn.style.display = 'flex';
+        }
+
+        // 重置背景
+        function resetBackground() {
+            document.body.style.backgroundImage = "url('./bg.png')";
+            // 重置 favicon
+            const favicon = document.querySelector('link[rel="icon"]');
+            if (favicon) favicon.href = './bg.png';
+            localStorage.removeItem(BG_STORAGE_KEY);
+            localStorage.removeItem(BG_COLOR_KEY);
+            resetThemeColors();
+            bgResetBtn.style.display = 'none';
+        }
+
+        // 处理图片文件
+        function handleImageFile(file) {
+            if (!file || !file.type.startsWith('image/')) return;
+
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                const dataUrl = e.target.result;
+
+                // 压缩大图（保持最大宽度 1920px）
+                const img = new Image();
+                img.onload = function () {
+                    let finalDataUrl = dataUrl;
+                    if (img.width > 1920) {
+                        const canvas = document.createElement('canvas');
+                        const ratio = 1920 / img.width;
+                        canvas.width = 1920;
+                        canvas.height = Math.round(img.height * ratio);
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        finalDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                    }
+
+                    // 设置背景
+                    applyBackground(finalDataUrl);
+
+                    // 提取主色并更新主题
+                    extractDominantColor(finalDataUrl, function (color) {
+                        if (color) {
+                            updateThemeColors(color.r, color.g, color.b);
+                            try {
+                                localStorage.setItem(BG_COLOR_KEY, JSON.stringify(color));
+                            } catch (e) { }
+                        }
+                    });
+                };
+                img.src = dataUrl;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // 事件绑定
+        bgUploadBtn.addEventListener('click', () => bgFileInput.click());
+        bgFileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                handleImageFile(e.target.files[0]);
+            }
+            // 重置 input 以便重新选择同一文件
+            bgFileInput.value = '';
+        });
+        bgResetBtn.addEventListener('click', resetBackground);
+
+        // 支持拖拽上传
+        document.body.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+        });
+        document.body.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                handleImageFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        // 初始化：从 localStorage 恢复自定义背景
+        (function initBackground() {
+            const savedBg = localStorage.getItem(BG_STORAGE_KEY);
+            if (savedBg) {
+                document.body.style.backgroundImage = `url('${savedBg}')`;
+                // 恢复 favicon
+                const favicon = document.querySelector('link[rel="icon"]');
+                if (favicon) favicon.href = savedBg;
+                bgResetBtn.style.display = 'flex';
+
+                const savedColor = localStorage.getItem(BG_COLOR_KEY);
+                if (savedColor) {
+                    try {
+                        const c = JSON.parse(savedColor);
+                        updateThemeColors(c.r, c.g, c.b);
+                    } catch (e) { }
+                }
+            }
+        })();
+
+        // ========== 卡片位置切换 ==========
+        const POS_STORAGE_KEY = 'card_position_v1';
+        const posToggleGroup = document.getElementById('posToggleGroup');
+        const posButtons = posToggleGroup.querySelectorAll('.pos-toggle-btn');
+        const container = document.querySelector('.container');
+
+        let currentPos = localStorage.getItem(POS_STORAGE_KEY) || 'center';
+
+        function setCardPosition(pos, instant = false) {
+            if (pos === currentPos && !instant) return;
+            currentPos = pos;
+
+            if (instant) {
+                // 初始化：直接到位
+                container.classList.remove('pos-left', 'pos-center', 'pos-right');
+                container.classList.add(`pos-${pos}`);
+                posButtons.forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.pos === pos);
+                });
+                localStorage.setItem(POS_STORAGE_KEY, pos);
+            } else {
+                // 隐身 → 换位 → 显现
+                container.classList.add('hiding');
+                setTimeout(() => {
+                    container.classList.remove('pos-left', 'pos-center', 'pos-right');
+                    container.classList.add(`pos-${pos}`);
+                    posButtons.forEach(btn => {
+                        btn.classList.toggle('active', btn.dataset.pos === pos);
+                    });
+                    localStorage.setItem(POS_STORAGE_KEY, pos);
+                    // 强制回流确保位置已更新，再显现
+                    void container.offsetWidth;
+                    container.classList.remove('hiding');
+                }, 300);
+            }
+        }
+
+        posButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                setCardPosition(btn.dataset.pos);
+            });
+        });
+
+        // 初始化位置（instant=true 避免加载时闪动画）
+        (function initPosition() {
+            const savedPos = localStorage.getItem(POS_STORAGE_KEY) || 'center';
+            setCardPosition(savedPos, true);
+        })();
+
+        // ========== 原有 Todo 逻辑 ==========
+        // 1. 日期显示
+        const dateOptions = { month: 'short', day: 'numeric', weekday: 'short' };
+        document.getElementById('currentDate').innerText = new Date().toLocaleDateString('en-US', dateOptions).toUpperCase();
+
+        // 2. 核心逻辑
+        const input = document.getElementById('todoInput');
+        const list = document.getElementById('todoList');
+        const progressBar = document.getElementById('progressBar');
+
+        let todos = JSON.parse(localStorage.getItem('desktop_todos_v2')) || [];
+
+        function save() {
+            localStorage.setItem('desktop_todos_v2', JSON.stringify(todos));
+            updateProgress();
+        }
+
+        function updateProgress() {
+            if (todos.length === 0) {
+                progressBar.style.width = '0%';
+                return;
+            }
+            const completedCount = todos.filter(t => t.done).length;
+            const percent = (completedCount / todos.length) * 100;
+            progressBar.style.width = percent + '%';
+        }
+
+        function render() {
+            list.innerHTML = '';
+            todos.forEach((todo, idx) => {
+                const li = document.createElement('li');
+                if (todo.done) li.classList.add('completed');
+
+                // 使用 SVG 图标代替文字符号
+                li.innerHTML = `
+                    <div class="checkbox">
+                        <svg viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+                    </div>
+                    <span>${todo.text}</span>
+                    <button class="del-btn">
+                        <svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                    </button>
+                `;
+
+                // 交互逻辑
+                li.addEventListener('click', (e) => {
+                    if (e.target.closest('.del-btn')) return;
+                    todo.done = !todo.done;
+                    save();
+
+                    // 简单的状态切换动画
+                    li.classList.toggle('completed');
+                });
+
+                li.querySelector('.del-btn').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    // 删除动画
+                    li.style.transform = 'translateX(20px)';
+                    li.style.opacity = '0';
+                    setTimeout(() => {
+                        todos.splice(idx, 1);
+                        save(); render();
+                    }, 300);
+                });
+
+                list.appendChild(li);
+            });
+            updateProgress();
+        }
+
+        // 添加任务
+        function handleAdd() {
+            const text = input.value.trim();
+            if (!text) return;
+            todos.unshift({ text: text, done: false });
+            save(); render();
+            input.value = '';
+            input.focus();
+        }
+
+        document.getElementById('addBtn').onclick = handleAdd;
+        input.addEventListener('keypress', (e) => { if (e.key === 'Enter') handleAdd(); });
+
+        // 初始化
+        render();
+
+        // ========== 格言面板 ==========
+        const quotePanel = document.getElementById('quotePanel');
+        const quoteText = document.getElementById('quoteText');
+        let lastQuoteIndex = -1;
+
+        function getRandomQuote() {
+            if (quotes.length <= 1) return 0;
+            let idx;
+            do {
+                idx = Math.floor(Math.random() * quotes.length);
+            } while (idx === lastQuoteIndex && quotes.length > 1);
+            return idx;
+        }
+
+        function showQuote(animate = false) {
+            if (animate) {
+                quoteText.classList.add('switching');
+                setTimeout(() => {
+                    lastQuoteIndex = getRandomQuote();
+                    quoteText.textContent = quotes[lastQuoteIndex];
+                    // 强制回流后移除 class，触发入场动画
+                    void quoteText.offsetWidth;
+                    quoteText.classList.remove('switching');
+                }, 200);
+            } else {
+                lastQuoteIndex = getRandomQuote();
+                quoteText.textContent = quotes[lastQuoteIndex];
+            }
+        }
+
+        quotePanel.addEventListener('click', () => showQuote(true));
+
+        // 初始显示
+        showQuote(false);
+    </script>
+</body>
+
+</html>
