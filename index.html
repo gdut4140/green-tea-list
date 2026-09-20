@@ -6,17 +6,58 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>What a Day</title>
     <link rel="icon" href="./bg.png" type="image/png">
+    <script>
+        // 桌面端（Tauri）标记 —— 必须在首屏渲染前打上，否则背景会闪一下。
+        // 浏览器直接打开时 window.__TAURI__ 不存在，这一行什么也不做。
+        if (window.__TAURI__) document.documentElement.classList.add('desktop');
+    </script>
     <style>
         :root {
+            /* 壁纸：网页端铺满 body，桌面端铺进卡片；换背景时由 JS 改写这个变量 */
+            --wallpaper: url('./bg.png');
+
             /* 配色升级：更清新的抹茶绿 */
             --primary: #66bb6a;
             --primary-dark: #43a047;
+            /* 主题色的浅版，给渐变当起点用（进度条那种「由浅到实」的条）。
+               写死的 #a5d6a7 是默认绿对应的浅绿 —— 换壁纸时由 JS 重算成
+               同一个色相，不然进度条会变成「浅绿 → 蓝色」那种两头不搭。 */
+            --primary-light: #a5d6a7;
             --accent: #dcedc8;
             --text-main: #2d3436;
             --text-sub: #636e72;
 
-            /* 高级毛玻璃参数 */
-            --glass-bg: rgba(255, 255, 255, 0.65);
+            /* --- 磨砂玻璃 ---
+               两个总控：
+                 --glass      玻璃底色的浓度（0 = 全透明，1 = 全实心）
+                 --glass-blur 磨砂强度（backdrop-filter 的模糊半径）
+               下面几档浓度全是从 --glass 乘出来的，所以拖滑块时所有玻璃
+               组件一起变，而且彼此原本的浓淡关系不会被拉平。
+               调它俩的是右上角那颗滑块图标，值存在 localStorage。 */
+            --glass: 0.55;
+            --glass-blur: 20px;
+            --glass-thin: calc(var(--glass) * 0.73);    /* 0.40 待办栏 / 已完成的条目 */
+            --glass-panel: calc(var(--glass) * 1.18);   /* 0.65 主卡片 / 头部小按钮 */
+            --glass-item: calc(var(--glass) * 1.36);    /* 0.75 列表条目 */
+            --glass-solid: calc(var(--glass) * 1.45);   /* 0.80 输入框 */
+            --glass-bright: calc(var(--glass) * 1.65);  /* 0.91 悬停 / 选中 */
+
+            /* --- 时间框 ---
+               两条滑块分别管两个模式下的时间框大小：
+                 --clock-scale-win   窗口模式左栏那块（基准字号 52px）
+                 --clock-scale-full  全屏发呆时屏幕正中那块（基准字号 140px）
+               字号、内边距、圆角、字距全是它的倍数，所以拖滑块时整块玻璃
+               等比放大缩小，不会出现「字变大了但框没跟上」那种别扭。 */
+            --clock-scale-win: 1;
+            --clock-scale-full: 1;
+
+            /* --- 窗口缩放 ---
+               窗口模式里卡片自己就是一张定死的 960×680 设计稿，这一层
+               transform: scale(--win-scale) 把整张稿子等比放大缩小 ——
+               拖窗口边界时改的就是它。初始 1 正好等于 tauri.conf.json 里
+               那个 960×680 的窗口，所以首屏不会闪。见 applyScale()。 */
+            --win-scale: 1;
+
             --glass-border: rgba(255, 255, 255, 0.8);
             --shadow-light: 0 10px 40px rgba(0, 0, 0, 0.1);
             --shadow-hover: 0 15px 35px rgba(50, 150, 50, 0.15);
@@ -37,7 +78,7 @@
             justify-content: center;
             align-items: center;
             /* 背景图 */
-            background: url('./bg.png') no-repeat center center fixed;
+            background: var(--wallpaper) no-repeat center center fixed;
             background-size: cover;
         }
 
@@ -54,10 +95,10 @@
         .container {
             width: 360px;
             height: 620px;
-            background: var(--glass-bg);
+            background: rgba(255, 255, 255, var(--glass-panel));
             /* iOS 风格的高级模糊 */
-            backdrop-filter: blur(20px) saturate(180%);
-            -webkit-backdrop-filter: blur(20px) saturate(180%);
+            backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+            -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
             border: 1px solid var(--glass-border);
             border-radius: 24px;
             box-shadow: var(--shadow-light);
@@ -68,6 +109,11 @@
             overflow: hidden;
             animation: popUp 0.6s cubic-bezier(0.16, 1, 0.3, 1);
             transition: opacity 0.3s ease;
+            /* 卡片横向位置只由这个变量说了算：pos-* 改它，transform 用它。
+               绕这一道是为了让入场动画能在位移之外再叠一个缩放
+               （transform 里就只能写一条，两个动画抢同一个属性会打架） */
+            --pos-x: 0px;
+            transform: translateX(var(--pos-x));
         }
 
         /* 隐身状态 */
@@ -78,15 +124,15 @@
 
         /* 卡片位置 — 瞬间到位（无过渡，隐身时切换） */
         .container.pos-left {
-            transform: translateX(calc(-44vw + 200px));
+            --pos-x: calc(-44vw + 200px);
         }
 
         .container.pos-center {
-            transform: translateX(0);
+            --pos-x: 0px;
         }
 
         .container.pos-right {
-            transform: translateX(calc(44vw - 200px));
+            --pos-x: calc(44vw - 200px);
         }
 
         @keyframes popUp {
@@ -108,20 +154,13 @@
 
         .header-top {
             display: flex;
-            justify-content: space-between;
-            align-items: flex-end;
+            align-items: center;
             margin-bottom: 10px;
         }
 
-        .header-top .left-group {
-            display: flex;
-            align-items: flex-end;
-            gap: 10px;
-        }
-
-        /* 背景更换按钮 */
-        .bg-upload-btn {
-            background: rgba(255, 255, 255, 0.6);
+        /* 头部小图标按钮：现在整个头部就这一个「设置」 */
+        .icon-btn {
+            background: rgba(255, 255, 255, var(--glass-panel));
             border: 1px solid rgba(255, 255, 255, 0.8);
             border-radius: 10px;
             width: 32px;
@@ -131,53 +170,52 @@
             align-items: center;
             justify-content: center;
             transition: 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
+            backdrop-filter: blur(calc(var(--glass-blur) * 0.4));
+            -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.4));
+            font-size: 14px;
+            color: #666;
         }
 
-        .bg-upload-btn:hover {
-            background: rgba(255, 255, 255, 0.9);
+        /* 全屏时设置按钮离开卡片、钉在屏幕左上角，和右上角那组窗口按钮对称。
+           位移交给 JS 搬 DOM（placeSettingsButton）：卡片上有 backdrop-filter，
+           会给 position:fixed 的后代重新指定包含块，留在卡片里的话这个 fixed
+           是相对卡片算的，钉不到屏幕上。 */
+        html.desktop.fullscreen #settingsBtn {
+            position: fixed;
+            top: 18px;
+            left: 18px;
+            z-index: 200;
+        }
+
+        .icon-btn:hover {
+            background: rgba(255, 255, 255, var(--glass-bright));
             transform: scale(1.1);
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
         }
 
-        .bg-upload-btn svg {
+        .icon-btn svg {
             width: 16px;
             height: 16px;
             fill: #666;
             transition: 0.3s;
         }
 
-        .bg-upload-btn:hover svg {
+        .icon-btn:hover svg {
+            fill: var(--primary);
+        }
+
+        /* 面板开着时按钮亮着，免得不知道是谁弹出来的 */
+        #settingsBtn.active {
+            background: rgba(255, 255, 255, var(--glass-bright));
+            color: var(--primary);
+        }
+
+        #settingsBtn.active svg {
             fill: var(--primary);
         }
 
         #bgFileInput {
             display: none;
-        }
-
-        /* 重置背景按钮 */
-        .bg-reset-btn {
-            background: rgba(255, 255, 255, 0.6);
-            border: 1px solid rgba(255, 255, 255, 0.8);
-            border-radius: 10px;
-            width: 32px;
-            height: 32px;
-            cursor: pointer;
-            display: none;
-            align-items: center;
-            justify-content: center;
-            transition: 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-            font-size: 14px;
-            color: #666;
-        }
-
-        .bg-reset-btn:hover {
-            background: rgba(255, 100, 100, 0.2);
-            transform: scale(1.1);
-            color: #e74c3c;
         }
 
         /* 位置切换按钮组 — 右下角浮动 */
@@ -188,13 +226,14 @@
             z-index: 100;
             display: flex;
             gap: 2px;
-            background: rgba(255, 255, 255, 0.55);
+            background: rgba(255, 255, 255, var(--glass));
             border-radius: 12px;
             padding: 4px;
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
+            backdrop-filter: blur(calc(var(--glass-blur) * 0.6));
+            -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.6));
             border: 1px solid rgba(255, 255, 255, 0.7);
             box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+            transition: opacity 0.26s ease;
         }
 
         .pos-toggle-btn {
@@ -214,11 +253,11 @@
 
         .pos-toggle-btn:hover {
             color: #555;
-            background: rgba(255, 255, 255, 0.5);
+            background: rgba(255, 255, 255, var(--glass));
         }
 
         .pos-toggle-btn.active {
-            background: #fff;
+            background: rgba(255, 255, 255, var(--glass-bright));
             color: var(--primary);
             box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
             font-weight: 700;
@@ -235,9 +274,9 @@
             width: auto;
             padding: 14px 24px;
             border-radius: 16px;
-            background: rgba(255, 255, 255, 0.55);
-            backdrop-filter: blur(16px) saturate(180%);
-            -webkit-backdrop-filter: blur(16px) saturate(180%);
+            background: rgba(255, 255, 255, var(--glass));
+            backdrop-filter: blur(calc(var(--glass-blur) * 0.8)) saturate(180%);
+            -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.8)) saturate(180%);
             border: 1px solid rgba(255, 255, 255, 0.7);
             box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
             cursor: pointer;
@@ -249,7 +288,7 @@
         }
 
         .quote-panel:hover {
-            background: rgba(255, 255, 255, 0.75);
+            background: rgba(255, 255, 255, var(--glass-item));
             box-shadow: 0 8px 30px rgba(0, 0, 0, 0.1);
             transform: translateX(-50%) translateY(-2px);
         }
@@ -281,21 +320,6 @@
             transform: translateY(-10px);
         }
 
-        h1 {
-            font-size: 26px;
-            font-weight: 800;
-            color: var(--text-main);
-            letter-spacing: -0.5px;
-        }
-
-        .date {
-            font-size: 13px;
-            color: var(--text-sub);
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
         /* 进度条 */
         .progress-container {
             width: 100%;
@@ -309,7 +333,7 @@
         .progress-bar {
             height: 100%;
             width: 0%;
-            background: linear-gradient(90deg, #a5d6a7, var(--primary));
+            background: linear-gradient(90deg, var(--primary-light), var(--primary));
             border-radius: 10px;
             transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
         }
@@ -320,14 +344,16 @@
             margin-bottom: 25px;
         }
 
-        input {
+        /* 只认文本输入框：磨砂面板里的滑块也是 input，
+           不写死类型的话那套「大圆角 + 内边距」会糊到滑块身上 */
+        input[type="text"] {
             width: 100%;
             padding: 16px 50px 16px 20px;
             /* 右侧留空给按钮 */
             border-radius: 16px;
             border: 2px solid transparent;
             outline: none;
-            background: rgba(255, 255, 255, 0.8);
+            background: rgba(255, 255, 255, var(--glass-solid));
             color: var(--text-main);
             font-size: 15px;
             font-weight: 500;
@@ -335,13 +361,13 @@
             box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03);
         }
 
-        input:focus {
+        input[type="text"]:focus {
             background: #fff;
             border-color: var(--primary);
             box-shadow: 0 4px 20px rgba(102, 187, 106, 0.2);
         }
 
-        input::placeholder {
+        input[type="text"]::placeholder {
             color: #b2bec3;
         }
 
@@ -394,7 +420,7 @@
         }
 
         li {
-            background: rgba(255, 255, 255, 0.75);
+            background: rgba(255, 255, 255, var(--glass-item));
             margin-bottom: 12px;
             padding: 16px;
             border-radius: 16px;
@@ -422,7 +448,7 @@
 
         li:hover {
             transform: translateY(-2px) scale(1.01);
-            background: rgba(255, 255, 255, 0.95);
+            background: rgba(255, 255, 255, var(--glass-bright));
             box-shadow: var(--shadow-hover);
         }
 
@@ -474,7 +500,7 @@
         }
 
         li.completed {
-            background: rgba(255, 255, 255, 0.4);
+            background: rgba(255, 255, 255, var(--glass-thin));
             box-shadow: none;
         }
 
@@ -505,53 +531,845 @@
             background: #ffeaea;
         }
 
-        /* 底部 */
-        .footer {
-            margin-top: 20px;
+        /* --- 左右两栏的包裹层 ---
+           网页 / 全屏形态下这两层不参与布局（display:contents），
+           里面的东西还是从前那条竖排；只有桌面窗口模式才把它们
+           变成真正的左右两栏 —— 一份 DOM，两种形态。 */
+        .stage,
+        .todo-pane {
+            display: contents;
+        }
+
+        /* --- 时间框 ---
+           一整块磨砂玻璃，字用主题色。两个模式共用同一套外观和同一套
+           尺寸规则，区别只有「基准字号」和「摆哪儿」：
+
+             窗口模式 —— 左栏正中，基准 52px
+             发呆模式 —— 全屏收干净之后浮到屏幕正中，基准 140px（见下）
+
+           --clock-size 是这一档的基准字号，--cs 是乘完缩放的实际字号；
+           下面的内边距 / 圆角 / 字距全是 --cs 的倍数，所以整块是等比的。
+           --clock-scale 指向哪条滑块由模式决定（见下面两条规则）。 */
+        .clock {
+            --clock-size: 52px;
+            --clock-scale: var(--clock-scale-win);
+            --cs: calc(var(--clock-size) * var(--clock-scale));
+            display: none;
+            width: fit-content;
+            padding: calc(var(--cs) * 0.385) calc(var(--cs) * 0.577);
+            border-radius: calc(var(--cs) * 0.385);
+            background: rgba(255, 255, 255, var(--glass));
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            backdrop-filter: blur(calc(var(--glass-blur) * 0.7)) saturate(160%);
+            -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.7)) saturate(160%);
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.1);
             text-align: center;
+        }
+
+        .clock-time {
+            display: block;
+            font-size: var(--cs);
+            font-weight: 700;
+            line-height: 1;
+            letter-spacing: calc(var(--cs) * 0.038);
+            /* 时间用主题色 —— 换壁纸时跟着图的主色走 */
+            color: var(--primary);
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* --- 设计稿 ---
+           窗口模式下，卡片自己就是那张 960×680 的设计稿：里面两栏布局、
+           字号、待办栏宽窄全是按这个尺寸写死的，窗口拖大拖小时靠
+           transform: scale(--win-scale) 把整张稿子等比放大缩小 ——
+           拖的是窗口，动的是这一层，看起来就是整个小组件被 zoom 了。
+           规则见下面 html.desktop:not(.fullscreen) .container。
+
+           这时候 body 上那条 flex 居中必须让开（下面那条 display: block）：
+           居中会把这张「还没缩放的 960×680 的盒子」摆到正中，而缩放是从
+           左上角（transform-origin: 0 0）算的，一居中整块就歪出画面。 */
+
+        /* ============================================================
+           桌面端（Tauri）适配
+           两种形态，同一份代码：
+             窗口模式 —— 窗口本身就是一块圆角面板，壁纸铺满，里面左右两栏：
+                         左壁纸 + 时间，右一条定宽的待办栏
+             全屏     —— 壁纸铺满整屏，卡片浮在上面
+           所有规则都以 html.desktop 打头，浏览器里打开时一条都不生效。
+           ============================================================ */
+
+        /* ================= 窗口模式：左「时间」右「待办」 ================= */
+
+        /* 窗口是 transparent 的，容器上的圆角会真的切出透明圆角 ——
+           面板四角露出来的是桌面。
+           两个坑，都踩过：
+             1. 圆角不能写在 body 上 —— body 的 overflow 会被「传播」到视口，
+                body 自身反而变回 visible，裁不掉任何东西
+             2. body 自己也得透明 —— 浏览器版 body 上铺着壁纸（全屏模式靠它），
+                窗口模式下容器自己画了壁纸，body 那层不撤掉就把圆角又盖住了 */
+        html.desktop:not(.fullscreen) body {
+            padding: 0;
+            background: transparent;
+            /* 里面没有流式布局可言：内容是一张定死的设计稿，自己从 (0,0)
+               铺开、自己缩放。留着 flex 居中只会添乱（见上面那条 .container） */
+            display: block;
+        }
+
+        /* 两栏：左边留给壁纸和时间，右边一条定宽的待办栏。
+           待办不再横拉整屏 —— 宽度锁在 --pane-w 里，条目不用再跟一屏宽的
+           白条较劲；窗口拉高之后多出来的高度，全归列表滚动区。 */
+        html.desktop:not(.fullscreen) .container {
+            --pane-w: 380px;
+            /* 定死的设计稿尺寸。注意不是 100% —— 尺寸由稿子说了算，
+               窗口反过来按它乘 --win-scale 来定（见 fitWindowSize） */
+            width: 960px;
+            height: 680px;
+            /* 整张稿子等比缩放。缩放原点是左上角，因为窗口的左上也正是
+               稿子的左上 —— 两边对齐，拖哪条边都不会错位 */
+            transform: scale(var(--win-scale));
+            transform-origin: 0 0;
+            border-radius: 18px;
+            padding: 18px 20px 20px;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) var(--pane-w);
+            grid-template-rows: auto minmax(0, 1fr);
+            grid-template-areas:
+                "head  head"
+                "stage todo";
+            gap: 14px 18px;
+            /* 卡片自己就是壁纸，身后没有东西可以模糊 */
+            background-image: var(--wallpaper);
+            background-size: cover;
+            background-position: center;
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+            box-shadow: none;
+            /* 位置靠拖拽，不需要入场动画 */
+            animation: none;
+        }
+
+        /* 标题 + 进度条横跨两栏，给整块面板封一条顶 */
+        html.desktop:not(.fullscreen) header {
+            grid-area: head;
+            margin-bottom: 0;
+        }
+
+        /* --- 左栏：时间 ---
+           注意 display 必须是个「真有盒子」的值：这一栏默认那条规则写着
+           display:contents，要是不在这里盖掉，.stage 就不生成盒子，
+           它的 position:relative 跟着失效，格言面板会跑去找卡片的坐标 ——
+           left/right:0 于是横跨整张卡片，压到右栏的待办上面去。 */
+        html.desktop:not(.fullscreen) .stage {
+            grid-area: stage;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 0;
+            /* 给底部那条格言让位，时间才是这块的视觉中心 */
+            padding-bottom: 58px;
+        }
+
+        /* 窗口模式：摆在左栏正中（玻璃外观和尺寸都在上面的 .clock 里，
+           这里只管「露不露面」和「怎么摆」）。
+
+           :not(.hide-clock-win) 是设置里那条「窗口时间 · 显示」开关。条件直接
+           写进「让它露面」这条规则里，而不是另开一条 html.hide-clock-win .clock
+           { display:none } —— 后者只有 (0,2,1)，压不住这条的 (0,4,1)。 */
+        html.desktop:not(.fullscreen):not(.hide-clock-win) .clock {
+            display: block;
+            position: relative;
+            /* 拖「窗口时间」滑块时这块要先淡掉再淡回来，见 html.resizing-clock */
+            transition: opacity 0.25s ease;
+        }
+
+        /* 拖「窗口时间」滑块期间：时间框淡出，整个改动过程它都不在场。
+           等手停了，JS 才把新尺寸写进去（此刻它已经全透明），再撤掉这个类
+           让它按新尺寸淡回来 —— 所以「长大缩小」这一步根本没人看得见。
+
+           这条规则只写 opacity、不写 transition，就是为了让过渡时长
+           统一由上面那条（0.25s）说了算：写成两条不同时长的话，
+           得靠 :not() 堆特异性去压，没必要。 */
+        html.resizing-clock .clock {
+            opacity: 0;
+        }
+
+        /* 全屏：时间框平时不露面 —— 它只在「发呆模式」那一档出现，
+           大大地浮在屏幕正中（界面都收干净了，那块空正好给它）。
+           用 opacity 而不是 display 切换才淡得动；反正它不接鼠标，
+           pointer-events 一直关着。
+
+           进出两条过渡分开写：进来 0.5s 且稍等一下，等界面先退干净一点
+           再浮出来；出去 0.25s 抢在界面前头让开，免得两块玻璃在正中
+           交叉着糊在一起。过渡时长取「目标状态」上那条，所以出去那条
+           写在基础规则里、进来那条写在 .idle 里。 */
+        html.desktop.fullscreen:not(.hide-clock-full) .clock {
+            --clock-size: 140px;
+            --clock-scale: var(--clock-scale-full);
+            display: block;
+            position: fixed;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 150;
+            opacity: 0;
+            pointer-events: none;
+            box-shadow: 0 20px 70px rgba(0, 0, 0, 0.2);
+            transition: opacity 0.25s ease;
+        }
+
+        html.desktop.fullscreen.idle:not(.hide-clock-full) .clock {
+            opacity: 1;
+            transition: opacity 0.5s ease 0.15s;
+        }
+
+        /* --- 右栏：待办 --- */
+        html.desktop:not(.fullscreen) .todo-pane {
+            grid-area: todo;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            padding: 16px 16px 12px;
+            border-radius: 18px;
+            background: rgba(255, 255, 255, var(--glass-thin));
+            border: 1px solid rgba(255, 255, 255, 0.55);
+            backdrop-filter: blur(calc(var(--glass-blur) * 0.7)) saturate(160%);
+            -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.7)) saturate(160%);
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+        }
+
+        html.desktop:not(.fullscreen) .input-group {
+            margin-bottom: 14px;
+        }
+
+        html.desktop:not(.fullscreen) ul {
+            padding: 2px;
+        }
+
+        /* 格言：挪到左栏底部，和待办栏错开。
+           它是容器的兄弟节点，靠 JS 搬进来（placeQuotePanel）—— 卡片上有
+           backdrop-filter，会给 position:fixed 的后代重新指定包含块，
+           留在卡片里的面板全屏时会跟着卡片定位，所以那两个形态必须搬回 body。
+
+           抱紧内容、水平居中：不要 left:0; right:0 那样左右拉满到整栏宽 ——
+           那会把它拉成一条横贯的色带，「一小块玻璃」的样子就没了。
+
+           居中不用 left:50% + translateX(-50%)，而是左右都贴 0 再 margin:auto：
+           绝对定位下 left:50% 会把「可用宽度」砍掉一半，fit-content 于是按
+           剩下一半去算，长句子会提前折行、块也偏窄。左右贴 0 则按整栏算，
+           长句子能一直铺到 max-width 才折。 */
+        html.desktop:not(.fullscreen) .quote-panel {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            margin: 0 auto;
+            transform: none;
+            max-width: 100%;
+            width: fit-content;
+            padding: 12px 16px;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            background: rgba(255, 255, 255, var(--glass-thin));
+            box-shadow: none;
+        }
+
+        html.desktop:not(.fullscreen) .quote-panel:hover {
+            transform: translateY(-2px);
+            background: rgba(255, 255, 255, var(--glass-panel));
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
+        }
+
+        /* 拖得动的窗口不需要「贴左/中/右」 */
+        html.desktop:not(.fullscreen) .pos-toggle-group {
+            display: none;
+        }
+
+        /* --- 鼠标离开窗口：只留壁纸、时间、格言 ---
+
+           鼠标移出窗口（去了桌面 / 别的程序），把待办栏和设置按钮收起来。
+           右栏一收，左栏就占满整块面板 —— 那块时间跟着滑到正中。
+
+           做法是**把右栏宽度过渡到 0**，而不是把它藏掉：
+             · display:none 没法做动画，整块会硬跳一下
+             · 而且只藏 .todo-pane 也不够 —— 那一列还实打实占着 380px，
+               时间只会停在新宽度的偏左处
+           列宽、列间距、内边距一起过渡，时间是被左栏「推」到正中的，
+           不是自己跳过去的；鼠标中途回来，原路滑回去。
+
+           过渡写在常态规则上（不在 .zen 里），两个方向才用同一套时长 ——
+           过渡时长取的是「目标状态」上那条，只写一边会一去一返两个速度。 */
+        html.desktop:not(.fullscreen) .container {
+            transition: grid-template-columns 0.34s cubic-bezier(0.4, 0, 0.2, 1),
+                column-gap 0.34s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        html.desktop:not(.fullscreen) .todo-pane {
+            /* 收窄过程中里面的输入框/列表会被挤到 0 宽，别让它们溢出来 */
+            overflow: hidden;
+            transition: opacity 0.34s cubic-bezier(0.4, 0, 0.2, 1),
+                padding 0.34s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        html.desktop:not(.fullscreen) .header-top {
+            transition: opacity 0.34s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        html.desktop:not(.fullscreen).zen .container {
+            grid-template-columns: minmax(0, 1fr) 0px;
+            column-gap: 0;
+        }
+
+        html.desktop:not(.fullscreen).zen .todo-pane {
+            opacity: 0;
+            pointer-events: none;
+            /* 内边距也得收掉：box-sizing 是 border-box，光把列宽压到 0，
+               那 16px 的左右内边距还撑着 32px 的实体，会从右边缘探出去 */
+            padding-left: 0;
+            padding-right: 0;
+        }
+
+        html.desktop:not(.fullscreen).zen .header-top {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* --- 以前这儿有两条「窗口窄了 / 矮了」的媒体查询 ---
+           内容改成一张定死的 960×680 设计稿之后，它们就再没道理了：
+           @media 量的是窗口的物理尺寸，而稿子永远是 960×680 —— 窗口拖小
+           只是把整张稿子缩小，两栏该在两栏。留着反倒坏事：窗口一拖到
+           760px 以下，稿子里那 960px 宽的布局会自己塌成一栏。
+           所以整段删掉。窄不窄、挤不挤，现在由缩放说了算，不由窗口说了算。 */
+
+        /* ================= 全屏：悬浮卡片 ================= */
+
+        html.desktop.fullscreen .container {
+            /* 1440×912 时正是浏览器版的 360×620；
+               卡片在屏幕里左右平移，不需要入场动画 */
+            width: min(360px, 42vw);
+            height: min(620px, 100%);
+            animation: none;
+        }
+
+        /* 拖拽区：卡片空白处都能拖窗口 */
+        html.desktop [data-drag-region] {
+            cursor: grab;
+        }
+
+        html.desktop [data-drag-region]:active {
+            cursor: grabbing;
+        }
+
+        /* 交互控件保持正常光标 */
+        html.desktop li,
+        html.desktop li *,
+        html.desktop button,
+        html.desktop .quote-panel {
+            cursor: pointer;
+        }
+
+        html.desktop input[type="text"] {
+            cursor: text;
+        }
+
+        /* --- 窗口控制按钮：平时隐身，鼠标进卡片才淡入 --- */
+        .win-controls {
+            display: none;
+        }
+
+        html.desktop .win-controls {
+            display: flex;
+            gap: 4px;
+            position: fixed;
+            /* 比圆角再往里一点，免得按钮压在窗口的透明圆角上 */
+            top: 18px;
+            right: 18px;
+            z-index: 200;
+            opacity: 0;
+            transition: opacity 0.25s ease;
+        }
+
+        html.desktop body:hover .win-controls {
+            opacity: 1;
+        }
+
+        .win-btn {
+            width: 26px;
+            height: 26px;
+            border: none;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, var(--glass));
+            color: #555;
             font-size: 12px;
-            color: #888;
-            font-weight: 500;
-            opacity: 0.7;
+            line-height: 1;
+            padding: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: 0.2s ease;
+            backdrop-filter: blur(calc(var(--glass-blur) * 0.4));
+            -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.4));
+        }
+
+        .win-btn:hover {
+            background: rgba(255, 255, 255, var(--glass-bright));
+            color: #222;
+        }
+
+        .win-btn.win-close:hover {
+            background: #ff6b6b;
+            color: #fff;
+        }
+
+        /* 全屏按钮画的是 SVG：默认「进入全屏」，全屏时换成「退出全屏」 */
+        .win-btn svg {
+            width: 13px;
+            height: 13px;
+            fill: currentColor;
+            display: block;
+        }
+
+        .win-btn .ico-shrink {
+            display: none;
+        }
+
+        html.desktop.fullscreen .win-btn .ico-expand {
+            display: none;
+        }
+
+        html.desktop.fullscreen .win-btn .ico-shrink {
+            display: block;
+        }
+
+        /* ================= 拖拽边界：八条透明把手 =================
+           无边框窗口没有系统边框可拖，所以自己沿着窗口最外一圈铺八条透明
+           把手（四条边 + 四个角）。按住就进 JS 的等比缩放（见 startResize）——
+           不走系统那套，因为系统给的是自由拉伸，锁不住 960:680。
+
+           它们是 fixed、贴在窗口边缘，不在那张会缩放的稿子里面，也就不吃
+           那份缩放：窗口拖得再小，这几条也还是实打实的 5px 宽，好抓。 */
+        .rz-handle {
+            display: none;
+            position: fixed;
+            z-index: 400;
+            touch-action: none;
+        }
+
+        html.desktop:not(.fullscreen) .rz-handle {
+            display: block;
+        }
+
+        /* 边：两头各让开 10px，免得盖住角的把手 */
+        .rz-n,
+        .rz-s {
+            left: 10px;
+            right: 10px;
+            height: 5px;
+            cursor: ns-resize;
+        }
+
+        .rz-w,
+        .rz-e {
+            top: 10px;
+            bottom: 10px;
+            width: 5px;
+            cursor: ew-resize;
+        }
+
+        .rz-n {
+            top: 0;
+        }
+
+        .rz-s {
+            bottom: 0;
+        }
+
+        .rz-w {
+            left: 0;
+        }
+
+        .rz-e {
+            right: 0;
+        }
+
+        /* 角要压在边上面 —— 同为 z-index:400 时后来者居上，所以它们在 DOM 里排最后 */
+        .rz-nw,
+        .rz-ne,
+        .rz-sw,
+        .rz-se {
+            width: 14px;
+            height: 14px;
+        }
+
+        .rz-nw {
+            top: 0;
+            left: 0;
+            cursor: nwse-resize;
+        }
+
+        .rz-ne {
+            top: 0;
+            right: 0;
+            cursor: nesw-resize;
+        }
+
+        .rz-sw {
+            bottom: 0;
+            left: 0;
+            cursor: nesw-resize;
+        }
+
+        .rz-se {
+            bottom: 0;
+            right: 0;
+            cursor: nwse-resize;
+        }
+
+        /* ================= 全屏闲置：只剩一张壁纸 =================
+
+           全屏时鼠标既没压在任何组件上、又三秒没动，就把界面整个收掉 ——
+           卡片、待办、格言、角落那几颗按钮，全隐，只剩 body 上那张壁纸。
+           动一下鼠标（或敲一下键盘）就回来。
+
+           收的时候慢一点（0.5s），不然像是被谁一把抢走了；
+           回来则交给各组件自己那条过渡（0.25–0.35s），要的就是利索 ——
+           你动了，它就该立刻在。
+
+           pointer-events 也要一起关掉：光隐了身子还接着点击的话，
+           摸黑点两下会点到看不见的待办上去。 */
+        html.desktop.fullscreen.idle .container,
+        html.desktop.fullscreen.idle .quote-panel,
+        html.desktop.fullscreen.idle .pos-toggle-group,
+        html.desktop.fullscreen.idle .win-controls,
+        html.desktop.fullscreen.idle #settingsBtn {
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.5s ease;
+        }
+
+        /* 浏览器版的整页暗角，桌面端两边都不需要 */
+        html.desktop body::before {
+            display: none;
+        }
+
+        /* ================= 全屏 ⇄ 窗口：整块画面淡出 → 换尺寸 → 淡入 =========
+
+           切换分三步：
+             1. 整块画面淡出（连壁纸一起），窗口里什么都不剩
+             2. 尺寸瞬间换完 —— 全屏 ⇄ 窗口的布局差得太远（两栏 ⇄ 悬浮卡片、
+                grid 变 flex、壁纸从卡片挪到 body），中间态根本做不出来，
+                所以干脆不补间、一把换掉
+             3. 新形态淡回来
+
+           关键是「连壁纸一起淡」。只淡内容、留着壁纸的话，壁纸会在眼前
+           变大变小 —— 那正是「画面大小改变的过程」，看得见就难看。
+           整块淡掉之后，第 2 步是在一片空里发生的，没人看得见它换。
+
+           窗口是 transparent 的，所以「淡出」= 这个小组件从桌面上化掉，
+           过一下再以新的尺寸化回来。
+
+           淡出比淡入快（0.30s / 0.42s）：走的时候利索一点，回来要从容。
+           过渡写在两处，各自管一个方向 —— 过渡时长取的是「目标状态」上
+           那条，所以加 .toggling 走 0.30s，去掉走 0.42s。
+
+           两个时长都是调过的，别随手调快：
+             · 淡出快了（0.16s 那种）像「啪」地关灯，就是一闪的感觉
+             · 中间更不能留空档 —— 淡出走完必须立刻接着淡入，中间停一下
+               （哪怕 0.15s）看起来就是「黑了一下再亮」，那才是真正的一闪一闪
+           所以 JS 里的 FADE_MS 只比 0.30s 多几十毫秒的余量，够它走完就换，
+           一刻不多停。
+
+           曲线用 cubic-bezier(.4,0,.2,1) 而不是 ease：两端更软，起停都不突兀；
+           而且中段最快，正好让「全隐」那一下一闪而过。
+
+           整块一起淡还有个好处：不用逐个元素点名（哪些该淡、哪些懒得写），
+           也就不会漏掉哪个角落还亮着。格言面板因此不用单独写规则 ——
+           它没有自己的 opacity 变化，跟着 body 一起走就是了。 */
+        body {
+            transition: opacity 0.42s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        html.toggling body {
+            opacity: 0;
+            transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* ================= 设置面板 =================
+
+           头部那颗齿轮弹出来的东西：换背景、磨砂调节、两个显示开关，
+           都收在这里，头部就只剩一颗按钮。
+
+           挂在 body 上、用 position:fixed 定位，理由和 .quote-panel 一样：
+           卡片上有 backdrop-filter，会给 fixed 后代重新指定包含块；
+           何况 .container 还是 overflow:hidden，留在里面直接就被裁没了。
+           具体坐标得看按钮在哪儿，所以是 JS 现算的（openSettings）。 */
+        .settings-panel {
+            position: fixed;
+            z-index: 300;
+            left: -9999px;
+            /* 没开时待在屏幕外：第一次打开要先量尺寸再摆位置，
+               量的时候不能让它先在屏幕角上闪一下 */
+            top: 0;
+            display: none;
+            width: 228px;
+            padding: 14px 16px 16px;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, var(--glass-panel));
+            border: 1px solid rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+            -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.14);
+            user-select: none;
+        }
+
+        /* 面板自己的入场：popUp 那 40px 是给整张卡片的，小面板用不着那么大动静 */
+        @keyframes panelIn {
+            from {
+                opacity: 0;
+                transform: translateY(-6px) scale(0.97);
+            }
+
+            to {
+                opacity: 1;
+                transform: none;
+            }
+        }
+
+        .settings-panel.open {
+            display: block;
+            animation: panelIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .sp-row {
+            display: block;
+        }
+
+        .sp-row + .sp-row {
+            margin-top: 13px;
+        }
+
+        /* 换背景 / 恢复默认：两颗并排的小胶囊 */
+        .sp-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .sp-btn {
+            flex: 1;
+            padding: 7px 0;
+            border: 1px solid rgba(255, 255, 255, 0.85);
+            border-radius: 9px;
+            background: rgba(255, 255, 255, var(--glass-solid));
+            color: var(--text-main);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.2s ease;
+        }
+
+        .sp-btn:hover {
+            background: #fff;
+            color: var(--primary);
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .sp-label {
+            display: block;
+            font-size: 11px;
+            font-weight: 600;
             letter-spacing: 1px;
+            color: var(--text-sub);
+            margin-bottom: 5px;
+            cursor: pointer;
+        }
+
+        /* 滑块：做成一条有厚度的凹槽，圆钮整个嵌在里面。
+           之前那种「4px 细线 + 浮在上头的钮」看着像刻度尺，不像能拖的东西；
+           凹槽比钮大一圈，才叫「条」。
+           凹槽高度 22px、钮 16px —— 上下各留 3px，所以钮是包在里面的。 */
+        .sp-row input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            display: block;
+            width: 100%;
+            height: 22px;
+            padding: 0;
+            border: none;
+            border-radius: 999px;
+            background: rgba(0, 0, 0, 0.07);
+            /* 上缘一道内阴影啃出深度，下缘一道高光 ——
+               一凹一凸，这条才立得起来 */
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.12),
+                inset 0 -1px 0 rgba(255, 255, 255, 0.5);
+            outline: none;
+            cursor: pointer;
+        }
+
+        .sp-row input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #fff;
+            border: 2px solid var(--primary);
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .sp-row input[type="range"]::-webkit-slider-thumb:hover {
+            /* 只放大一点点：再大就顶到凹槽边上了，包不住 */
+            transform: scale(1.12);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+        }
+
+        /* 滑块和管它的那颗圆点挤一行：点跟在滑块屁股后面，谁管谁一目了然
+           （拆成两排的话，两组滑块配两颗点就容易看串）。 */
+        /* 这两行不再是 label（里面那颗圆点才是开关），所以标签上那只
+           小手收回去 —— 指着它点不出任何东西 */
+        div.sp-row > .sp-label {
+            cursor: default;
+        }
+
+        .sp-inline {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+        }
+
+        .sp-inline input[type="range"] {
+            flex: 1;
+            min-width: 0;
+        }
+
+        /* 显示开关：一颗磨砂圆点。
+           原先是个「显示」勾选框，字和框都比滑块显眼，一条滑块配一个词
+           看着很吵；换成点之后它彻底退回成滑块的附属物 —— 亮着 = 显示中，
+           灭着 = 收起来，不用字说。
+           用 button + role="switch" 而不是 checkbox：外面那层 .sp-row 本来
+           就是 label，再套一层 label 是嵌套标签，点一下会连滑块一起招呼。 */
+        .sp-dot {
+            flex-shrink: 0;
+            width: 20px;
+            height: 20px;
+            padding: 0;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            background: rgba(255, 255, 255, var(--glass-thin));
+            backdrop-filter: blur(calc(var(--glass-blur) * 0.4));
+            -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.4));
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: 0.25s ease;
+        }
+
+        /* 点亮时中间那颗芯 */
+        .sp-dot::after {
+            content: '';
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: var(--primary);
+            opacity: 0;
+            transform: scale(0.4);
+            transition: 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .sp-dot:hover {
+            background: #fff;
+        }
+
+        .sp-dot.on {
+            background: rgba(255, 255, 255, var(--glass-bright));
+            border-color: var(--primary);
+        }
+
+        .sp-dot.on::after {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        /* 「显示格言」那颗：占满一行，亮着 = 显示中。
+           开关状态靠颜色说 —— 绿字绿边玻璃 = 开，灰字 = 关。 */
+        .sp-toggle {
+            width: 100%;
+            flex: none;
+            color: var(--text-sub);
+        }
+
+        .sp-toggle.on {
+            background: rgba(255, 255, 255, var(--glass-bright));
+            border-color: var(--primary);
+            color: var(--primary);
+        }
+
+        /* 设置里关掉格言。
+           这条能独立成句、不用像时间那样并进上面那条，是因为格言的
+           display:flex 来自最基础的 .quote-panel（只有 (0,1,0)），
+           窗口模式那条重写里并没有 display —— 压得住。 */
+        html.hide-quote .quote-panel {
+            display: none;
         }
     </style>
 </head>
 
 <body>
-    <div class="container">
+    <!-- 桌面端窗口控制：无边框窗口没有系统标题栏，得自己给一个。
+         浏览器里 .win-controls 是 display:none，不会出现。 -->
+    <div class="win-controls" id="winControls">
+        <button class="win-btn" id="winFullBtn" title="全屏">
+            <svg class="ico-expand" viewBox="0 0 24 24">
+                <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" />
+            </svg>
+            <svg class="ico-shrink" viewBox="0 0 24 24">
+                <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" />
+            </svg>
+        </button>
+        <button class="win-btn" id="winMinBtn" title="最小化">─</button>
+        <button class="win-btn win-close" id="winCloseBtn" title="关闭">✕</button>
+    </div>
+
+    <div class="container" data-drag-region>
         <header>
             <div class="header-top">
-                <div class="left-group">
-                    <h1>Daily Focus</h1>
-                    <button class="bg-upload-btn" id="bgUploadBtn" title="更换背景图片">
-                        <svg viewBox="0 0 24 24">
-                            <path
-                                d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z" />
-                        </svg>
-                    </button>
-                    <button class="bg-reset-btn" id="bgResetBtn" title="恢复默认背景">↺</button>
-                    <input type="file" id="bgFileInput" accept="image/*">
-                </div>
-                <div class="date" id="currentDate">LOADING</div>
+                <button class="icon-btn" id="settingsBtn" title="设置">
+                    <svg viewBox="0 0 24 24">
+                        <path
+                            d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" />
+                    </svg>
+                </button>
+                <input type="file" id="bgFileInput" accept="image/*">
             </div>
             <div class="progress-container">
                 <div class="progress-bar" id="progressBar"></div>
             </div>
         </header>
 
-        <div class="input-group">
-            <input type="text" id="todoInput" placeholder="写下新的计划..." autocomplete="off">
-            <button class="add-btn" id="addBtn">
-                <svg viewBox="0 0 24 24">
-                    <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
-                </svg>
-            </button>
+        <!-- 左栏：窗口模式下放时间和格言，两者都能在设置里关掉。
+             其余形态 display:contents，等于不存在 -->
+        <div class="stage" data-drag-region>
+            <div class="clock" id="clockBox">
+                <span class="clock-time" id="clockTime">--:--</span>
+            </div>
         </div>
 
-        <ul id="todoList"></ul>
+        <!-- 右栏：待办。窗口模式下收成一边的一条，不再横拉整屏 -->
+        <section class="todo-pane">
+            <div class="input-group">
+                <input type="text" id="todoInput" placeholder="写下新的计划..." autocomplete="off">
+                <button class="add-btn" id="addBtn">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
+                    </svg>
+                </button>
+            </div>
 
-        <div class="footer">KEEP DOING</div>
+            <ul id="todoList" data-drag-region></ul>
+        </section>
     </div>
 
     <div class="pos-toggle-group" id="posToggleGroup" title="切换卡片位置">
@@ -564,8 +1382,583 @@
         <span class="quote-text" id="quoteText"></span>
     </div>
 
+    <!-- 设置面板：换背景、磨砂、显示开关都收在这里。
+         和卡片分家的理由同 .quote-panel -->
+    <div class="settings-panel" id="settingsPanel">
+        <div class="sp-row sp-actions">
+            <button class="sp-btn" id="bgUploadBtn">换背景</button>
+            <button class="sp-btn" id="bgResetBtn">恢复默认</button>
+        </div>
+        <label class="sp-row">
+            <span class="sp-label">磨砂透明度</span>
+            <input type="range" id="glassAlpha" min="0" max="100" step="1" value="45">
+        </label>
+        <label class="sp-row">
+            <span class="sp-label">磨砂强度</span>
+            <input type="range" id="glassBlur" min="0" max="40" step="1" value="20">
+        </label>
+        <div class="sp-row">
+            <span class="sp-label">窗口时间</span>
+            <div class="sp-inline">
+                <input type="range" id="clockScaleWin" min="60" max="200" step="5" value="100">
+                <button class="sp-dot on" id="dotClockWin" role="switch" aria-checked="true"
+                    title="窗口时间 · 显示 / 隐藏"></button>
+            </div>
+        </div>
+        <div class="sp-row">
+            <span class="sp-label">全屏时间</span>
+            <div class="sp-inline">
+                <input type="range" id="clockScaleFull" min="60" max="200" step="5" value="100">
+                <button class="sp-dot on" id="dotClockFull" role="switch" aria-checked="true"
+                    title="全屏时间 · 显示 / 隐藏"></button>
+            </div>
+        </div>
+        <div class="sp-row">
+            <button class="sp-btn sp-toggle on" id="quoteToggle">显示格言</button>
+        </div>
+    </div>
+
+    <!-- 拖拽边界的八条透明把手：四条边四个角，摆得离窗口边缘最近，
+         鼠标划到边上才抓得到。它们排在最后，纯是为了压在别的元素上面
+         （同为 z-index:400 时后来者居上，角也就压住了边） -->
+    <div class="rz-handle rz-n" data-rz="n"></div>
+    <div class="rz-handle rz-s" data-rz="s"></div>
+    <div class="rz-handle rz-w" data-rz="w"></div>
+    <div class="rz-handle rz-e" data-rz="e"></div>
+    <div class="rz-handle rz-nw" data-rz="nw"></div>
+    <div class="rz-handle rz-ne" data-rz="ne"></div>
+    <div class="rz-handle rz-sw" data-rz="sw"></div>
+    <div class="rz-handle rz-se" data-rz="se"></div>
+
     <script src="quotes.js"></script>
     <script>
+        // ========== 桌面端（Tauri）桥接 ==========
+        // 浏览器里打开时 isDesktop 为 false，整段跳过，
+        // 单文件网页的用法完全不受影响。
+        const tauri = window.__TAURI__;
+        const isDesktop = !!(tauri && tauri.window);
+
+        let tauriWin = null;
+        if (isDesktop) {
+            document.documentElement.classList.add('desktop');
+            tauriWin = tauri.window.getCurrentWindow();
+        }
+
+        // 换背景时同步更新 Windows 任务栏 / Alt-Tab 图标。
+        // 网页端换的是 favicon，桌面端窗口没有 favicon，得走原生接口。
+        function syncAppIcon(imageSrc) {
+            if (!isDesktop || !tauriWin.setIcon || !tauri.image) return;
+            const img = new Image();
+            img.onload = function () {
+                try {
+                    const size = 64;
+                    const canvas = document.createElement('canvas');
+                    canvas.width = canvas.height = size;
+                    const ctx = canvas.getContext('2d');
+                    // 居中裁成正方形，避免图标被拉变形
+                    const side = Math.min(img.width, img.height);
+                    ctx.drawImage(img,
+                        (img.width - side) / 2, (img.height - side) / 2, side, side,
+                        0, 0, size, size);
+                    const { data } = ctx.getImageData(0, 0, size, size);
+                    tauriWin.setIcon(
+                        tauri.image.Image.fromBytes(new Uint8Array(data.buffer), size, size)
+                    );
+                } catch (e) {
+                    console.warn('任务栏图标更新失败：', e);
+                }
+            };
+            img.src = imageSrc;
+        }
+
+        /* ============================================================
+           窗口尺寸 = 设计稿的 s 倍
+
+           稿子是定死的 960×680（两栏布局全按它写死，见 CSS 里那条
+           html.desktop:not(.fullscreen) .container），窗口拖大拖小改的其实
+           就是这个 s —— 整张稿子跟着 transform: scale 等比走。所以窗口的
+           宽高永远是 960s × 680s，比例锁死，拖哪条边都跑不掉。
+           ============================================================ */
+        const DESIGN_W = 960;
+        const DESIGN_H = 680;
+
+        // 开窗时取「工作区的一半宽、0.66 高」那个尺寸。比例由代码算而不是
+        // 写死在配置里 —— 换台分辨率不同的机器打开，比例不变。
+        const WIN_W_RATIO = 0.5;
+        const WIN_H_RATIO = 0.66;
+
+        // 缩放上下限。下限是「再小就看不清待办」那条线；上限还会被工作区
+        // 再压一道（scaleMax），免得窗口拖得比屏幕还大。
+        const SCALE_MIN = 0.45;
+        const SCALE_MAX = 2;
+
+        let winScale = 1;          // 当前 s，和 --win-scale 是同一个数
+        let scaleMax = SCALE_MAX;  // 当前显示器允许的最大 s
+
+        const clampScale = s => Math.min(Math.max(s, SCALE_MIN), scaleMax);
+
+        // Tauri 的 dpi 构造器不一定在，兜底走它的字面量写法
+        const physPos = (x, y) => tauri.dpi && tauri.dpi.PhysicalPosition
+            ? new tauri.dpi.PhysicalPosition(x, y)
+            : { type: 'Physical', x, y };
+        // 窗口尺寸一律用逻辑像素报给系统。逻辑像素就是 CSS 像素 ——
+        // 和稿子、和 transform: scale() 是同一把尺子，所以 175% 缩放的屏上
+        // 也不会出现「稿子按 960 算、窗口按物理像素算」那种错位。
+        // （位置反而得用物理像素：那是屏幕坐标，跟窗口自己的缩放无关）
+        const logSize = (w, h) => tauri.dpi && tauri.dpi.LogicalSize
+            ? new tauri.dpi.LogicalSize(w, h)
+            : { type: 'Logical', width: w, height: h };
+
+        const raf = () => new Promise(r => requestAnimationFrame(r));
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+
+        // 改缩放：只动 --win-scale，窗口尺寸另外调。拖拽时这条每帧都跑，
+        // 内容立刻就跟着走，窗口尺寸慢个一帧两帧也看不出来。
+        function applyScale(s) {
+            winScale = s;
+            document.documentElement.style.setProperty('--win-scale', s);
+        }
+
+        async function fitWindowSize() {
+            if (!isDesktop) return;
+            try {
+                // currentMonitor 是 @tauri-apps/api/window 的模块级导出，
+                // 不在窗口实例上 —— 写成 tauriWin.currentMonitor() 会 undefined
+                const [monitor, sf] = await Promise.all([
+                    tauri.window.currentMonitor(),
+                    tauriWin.scaleFactor(),
+                ]);
+                if (!monitor) return;
+                const area = monitor.workArea;
+                // 工作区给的是物理像素，先换成逻辑像素再跟稿子比
+                const lw = area.size.width / sf;
+                const lh = area.size.height / sf;
+                scaleMax = Math.min(SCALE_MAX, lw / DESIGN_W, lh / DESIGN_H);
+                const s = clampScale(Math.min(
+                    lw * WIN_W_RATIO / DESIGN_W,
+                    lh * WIN_H_RATIO / DESIGN_H));
+                const w = Math.round(DESIGN_W * s);
+                const h = Math.round(DESIGN_H * s);
+                applyScale(s);
+                await tauriWin.setSize(logSize(w, h));
+                // 尺寸一变，进来时居中的窗口就偏了，重新摆正
+                await tauriWin.setPosition(physPos(
+                    area.position.x + Math.round((area.size.width - w * sf) / 2),
+                    area.position.y + Math.round((area.size.height - h * sf) / 2)));
+            } catch (e) {
+                console.warn('窗口尺寸设置失败：', e);
+            }
+        }
+
+        /* ============================================================
+           拖边界缩放
+
+           无边框窗口没有系统边框可拖，八条把手（.rz-handle）是自己铺的。
+           这里也不走 Tauri 的 startResize：那套是系统原生拉伸，给的是
+           自由宽高，锁不住 960:680，也拿不到「拖到哪儿了」。自己算的好处
+           是整个过程都握在手里 —— 比例、锚点、上下限，全由下面这几行说了算。
+
+           坐标一律用 screenX/screenY：那是光标的屏幕坐标，跟我们自己正在
+           移动/缩放的窗口无关，所以不会「越拖越偏」那种反馈回路。它报的
+           本来就和稿子同一把尺子（CSS 像素），不用换算。
+           ============================================================ */
+        let resize = null;          // 正在拖的状态，null = 没在拖
+        let resizeArmed = false;    // 已经从 pointerdown 起来了，正在读窗口状态
+
+        function startResize(e, dir) {
+            if (!isDesktop || e.button !== 0) return;
+            if (toggling) return;
+            e.preventDefault();
+            // 抓住指针：拖到窗口外面（缩小时必然如此）也还能收到事件
+            try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) { }
+            resizeArmed = true;
+
+            Promise.all([tauriWin.outerPosition(), tauriWin.innerSize(), tauriWin.scaleFactor()])
+                .then(([pos, size, sf]) => {
+                    // 读状态要等一趟 IPC，这中间手可能已经松了（就是点了一下），
+                    // 那这套状态就不能再装回去 —— 否则会留个「没按着鼠标的拖拽」，
+                    // 之后鼠标随便一动窗口就跟着缩放
+                    if (!resizeArmed) return;
+                    // 尺寸和左上角都换算成逻辑像素再存 —— 后面全是「稿子上的账」，
+                    // 只在真正写给系统的那两行才换回物理像素
+                    const w0 = size.width / sf;
+                    const h0 = size.height / sf;
+                    resize = {
+                        dir, sf,
+                        x0: pos.x / sf, y0: pos.y / sf,
+                        w0, h0,
+                        s0: w0 / DESIGN_W,                       // 起始缩放
+                        dx0: e.screenX, dy0: e.screenY,          // screenX/Y 本来就是 CSS 像素
+                        want: null, busy: false,
+                    };
+                })
+                .catch(err => console.warn('读取窗口状态失败：', err));
+        }
+
+        // 这条边/角往哪边推：hx 是横向（-1 左 / 1 右），vy 是纵向（-1 上 / 1 下）。
+        // 两个都有就是角，全都没有就不该走到这儿。
+        function onResizeMove(e) {
+            // toggling 是「全屏 / 收起展开正在换形态」：那会儿窗口尺寸归它管，
+            // 手上这点拖拽先放下，免得两边抢着 SetWindowPos
+            if (!resize || toggling) return;
+            const { dir } = resize;
+            const dx = e.screenX - resize.dx0;
+            const dy = e.screenY - resize.dy0;
+            const hx = dir.includes('e') ? 1 : dir.includes('w') ? -1 : 0;
+            const vy = dir.includes('s') ? 1 : dir.includes('n') ? -1 : 0;
+
+            let ds;
+            if (hx && vy) {
+                // 角：把位移投到对角线上。斜着拖才跟手，横着拖也不会纹丝不动
+                ds = (dx * hx * DESIGN_W + dy * vy * DESIGN_H)
+                    / (DESIGN_W * DESIGN_W + DESIGN_H * DESIGN_H);
+            } else if (hx) {
+                ds = dx * hx / DESIGN_W;
+            } else {
+                ds = dy * vy / DESIGN_H;
+            }
+
+            const s = clampScale(resize.s0 + ds);
+            const w = Math.round(DESIGN_W * s);
+            const h = Math.round(DESIGN_H * s);
+            // 钉住对面那条边：拖左边就右缘不动，拖上边就下缘不动
+            const x = hx < 0 ? resize.x0 + resize.w0 - w : resize.x0;
+            const y = vy < 0 ? resize.y0 + resize.h0 - h : resize.y0;
+
+            applyScale(s);
+            resize.want = { w, h, x, y };
+            if (!resize.busy) pushResize();
+        }
+
+        // setSize/setPosition 是 IPC，比 mousemove 慢，所以要节流：
+        // 手不停就只留最后一个目标，上一趟回来再发下一趟，中间那些直接扔掉。
+        async function pushResize() {
+            const r = resize;
+            if (!r) return;
+            const target = r.want;
+            r.want = null;
+            if (!target) return;
+            r.busy = true;
+            try {
+                await tauriWin.setSize(logSize(target.w, target.h));
+                await tauriWin.setPosition(physPos(
+                    Math.round(target.x * r.sf), Math.round(target.y * r.sf)));
+            } catch (e) {
+                console.warn('缩放失败：', e);
+            }
+            r.busy = false;
+            if (resize === r && r.want) pushResize();
+        }
+
+        function endResize() {
+            resizeArmed = false;
+            resize = null;
+        }
+
+        if (isDesktop) {
+            document.querySelectorAll('.rz-handle').forEach(h => {
+                h.addEventListener('pointerdown', e => startResize(e, h.dataset.rz));
+            });
+            document.addEventListener('pointermove', onResizeMove);
+            document.addEventListener('pointerup', endResize);
+            document.addEventListener('pointercancel', endResize);
+        }
+
+        /* ============================================================
+           全屏 ⇄ 窗口：整块淡出 → 换尺寸 → 淡回
+
+           三步，先后不能乱：
+             1. 整块画面淡出，窗口里什么都不剩（.toggling，见 CSS）
+             2. 尺寸一把换掉
+             3. 新形态淡回来
+
+           第 2 步一点都不补间：全屏和窗口的布局差得太远（两栏 ⇄ 悬浮卡片、
+           grid 变 flex、壁纸从卡片挪到 body），中间态根本做不出来 ——
+           早先试过按缓动曲线一帧一帧推窗口，壁纸会跟着在眼前放大缩小，
+           那正是「画面在改变大小」，看得见就难看。
+
+           现在整块画面连壁纸一起淡掉，第 2 步就是在一片空里发生的：
+           快慢、跳变、先弹回旧尺寸再改——全都看不见。
+
+           也不需要自己记「进全屏前窗口在哪」了：不补间的话，窗口保持
+           进全屏前的原样，setFullscreen(false) 让系统还原回去就是对的。
+           ============================================================ */
+        // 等画面淡干净再换尺寸。这个值和 CSS 里 .toggling 那条 0.30s 是一对，
+        // 只能比它大一点点：小了会在还没全隐时换尺寸（露馅），
+        // 大了就是中间停一下（一闪一闪）。改一个记得改另一个。
+        const FADE_MS = 340;
+
+        let toggling = false;    // 切换期间不接第二次点击
+
+        async function enterFullscreen() {
+            await wait(FADE_MS);              // 先让画面走干净
+            await tauriWin.setFullscreen(true);
+            settleFullscreen(true);
+            // 等一帧，让浏览器先按新布局排一次版，淡入才是从「已排好」开始的
+            await raf();
+            document.documentElement.classList.remove('toggling');
+        }
+
+        async function exitFullscreen() {
+            await wait(FADE_MS);              // 同样，先走干净再换尺寸
+            await tauriWin.setFullscreen(false);
+            settleFullscreen(false);
+            await raf();
+            document.documentElement.classList.remove('toggling');
+        }
+
+        // 切换收尾：翻状态、搬格言、贴卡片位置
+        function settleFullscreen(on) {
+            setFullscreenState(on);
+            // 全屏时「位置」的目标从窗口变成了卡片，不重贴会停在老地方
+            setCardPosition(currentPos, true);
+        }
+
+        async function toggleFullscreen() {
+            if (!isDesktop || toggling) return;
+            toggling = true;
+            closeSettings();
+            const on = await tauriWin.isFullscreen();
+            // 先把画面淡掉：布局整个要换一套，不能让人看着它跳
+            document.documentElement.classList.add('toggling');
+            try {
+                if (on) await exitFullscreen();
+                else await enterFullscreen();
+            } catch (e) {
+                console.warn('全屏切换失败：', e);
+                document.documentElement.classList.remove('toggling');
+            }
+            toggling = false;
+        }
+
+        function setFullscreenState(on) {
+            document.documentElement.classList.toggle('fullscreen', on);
+            // 全屏和窗口的格言待在不同的地方，翻完状态得跟着搬一次
+            placeQuotePanel();
+            // 时间框：全屏时它是屏幕正中那块「发呆大表」，也得先离开卡片
+            placeClock();
+            // 设置按钮：全屏时它要钉到屏幕左上角，同样得先离开卡片
+            placeSettingsButton();
+            // 闲置收起只在全屏有意义：进出全屏都先亮出来、重新计时
+            showUI();
+            armIdleTimer();
+            // 「鼠标移出窗口」那套只属于窗口模式，进全屏时先摘干净
+            applyZen(false);
+            const btn = document.getElementById('winFullBtn');
+            if (btn) btn.title = on ? '退出全屏' : '全屏';
+        }
+
+        // 设置按钮该待在哪儿？
+        //   窗口模式 —— 卡片头部那颗，原位
+        //   全屏     —— 搬到 body，靠 CSS 钉在屏幕左上角
+        // 必须真的搬 DOM：卡片上有 backdrop-filter，会给 position:fixed 的后代
+        // 重新指定包含块，留在卡片里的话 fixed 是相对卡片算的。
+        function placeSettingsButton() {
+            const btn = document.getElementById('settingsBtn');
+            const headerTop = document.querySelector('.header-top');
+            if (!btn || !headerTop) return;
+            const fullscreen = isDesktop &&
+                document.documentElement.classList.contains('fullscreen');
+            const home = fullscreen ? document.body : headerTop;
+            if (btn.parentNode !== home) home.appendChild(btn);
+        }
+
+        // 时间框该待在哪儿？
+        //   窗口模式 —— 左栏（.stage），居中
+        //   全屏     —— 搬到 body：全屏时它是屏幕正中那块发呆大表，
+        //               留在卡片里的话 fixed 会认卡片当包含块，
+        //               就居到卡片身上去了，而不是屏幕
+        function placeClock() {
+            const el = document.getElementById('clockBox');
+            const stage = document.querySelector('.stage');
+            if (!el || !stage) return;
+            const fullscreen = isDesktop &&
+                document.documentElement.classList.contains('fullscreen');
+            const home = fullscreen ? document.body : stage;
+            if (el.parentNode !== home) home.appendChild(el);
+        }
+
+        // 格言面板该待在哪儿？
+        //   窗口模式 —— 搬进左栏，贴着它底部
+        //   全屏 / 网页 —— 搬回 body，做屏幕下方的悬浮条
+        // 必须真的搬 DOM，不能只用 CSS 定位：卡片上有 backdrop-filter，
+        // 会给 position:fixed 的后代重新指定包含块，留在卡片里的面板
+        // 全屏时会跟着卡片走，而不是跟着屏幕。
+        function placeQuotePanel() {
+            const panel = document.getElementById('quotePanel');
+            const stage = document.querySelector('.stage');
+            const inWindowMode = isDesktop &&
+                !document.documentElement.classList.contains('fullscreen');
+            const home = inWindowMode && stage ? stage : document.body;
+            if (panel && panel.parentNode !== home) home.appendChild(panel);
+        }
+
+        if (isDesktop) {
+            // 早一点搬，别让它在屏幕下方闪一下再跳进左栏
+            placeQuotePanel();
+            document.getElementById('winCloseBtn')
+                .addEventListener('click', () => tauriWin.close());
+            document.getElementById('winMinBtn')
+                .addEventListener('click', () => tauriWin.minimize());
+            document.getElementById('winFullBtn')
+                .addEventListener('click', toggleFullscreen);
+
+            // 全屏按钮之外的顺手键位：F11 切换，Esc 退出
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'F11') {
+                    e.preventDefault();
+                    toggleFullscreen();
+                } else if (e.key === 'Escape') {
+                    // 磨砂面板开着时 Esc 先关它，别顺手把全屏也退了
+                    if (settingsPanel.classList.contains('open')) {
+                        closeSettings();
+                    } else if (document.documentElement.classList.contains('fullscreen')) {
+                        toggleFullscreen();
+                    }
+                }
+            });
+
+            // 拖动窗口：卡片空白处按住即可移动。
+            // 没用 Tauri 自带的 data-tauri-drag-region（双击会触发最大化，
+            // 对一个固定尺寸的小组件纯属误触），也没走 startDragging ——
+            // 那是系统原生的移动循环，窗口跟着鼠标能一路拖到屏幕外面去，
+            // 拖丢了就找不回来。自己算才锁得住边界（见下面的 startDrag）。
+            document.documentElement.addEventListener('pointerdown', startDrag);
+            document.documentElement.addEventListener('pointermove', onDragMove);
+            document.documentElement.addEventListener('pointerup', endDrag);
+            document.documentElement.addEventListener('pointercancel', endDrag);
+        }
+
+        /* ============================================================
+           拖动窗口（自己实现，为了能锁边界）
+
+           和缩放那套同一个路子：坐标一律用 screenX/screenY（光标的屏幕
+           坐标，跟我们正在移动的窗口无关，不会「越拖越偏」），攒够一趟
+           IPC 再发最后一个目标。
+
+           边界取「所有显示器工作区的并集」，而不是当前这一块：
+             · 单显示器 → 就是屏幕可用区，拖不出屏幕
+             · 多显示器 → 之间照样能互相拖过去，但整体拖不出虚拟桌面的外框
+           （用并集而不是「当前显示器」，是因为拖动过程中窗口一直在动，
+             currentMonitor 会跟着变，拿它当边界会把自己锁死在原地。）
+           ============================================================ */
+        let drag = null;          // 正在拖的状态，null = 没在拖
+        let dragArmed = false;    // 已经从 pointerdown 起来了，正在读窗口状态
+
+        // 贴边吸附的距离：窗口某条边离可用区对应的边不到这个数，就自己贴上去。
+        // 只吸四条外边，不吸别的东西 —— 这是个待办小组件，不是窗口管理器。
+        const SNAP_PX = 24;
+
+        // v 是这一轴的候选位置，lo/hi 是可用区的两端，size 是窗口在这一轴的长度
+        function snapToEdge(v, lo, hi, size) {
+            if (Math.abs(v - lo) <= SNAP_PX) return lo;            // 吸左 / 上
+            if (Math.abs(v + size - hi) <= SNAP_PX) return hi - size; // 吸右 / 下
+            return v;
+        }
+
+        async function desktopBounds() {
+            try {
+                const list = tauri.window.availableMonitors
+                    ? await tauri.window.availableMonitors()
+                    : [];
+                const ms = list.length
+                    ? list
+                    : [await tauri.window.currentMonitor()].filter(Boolean);
+                if (!ms.length) return null;
+                let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+                for (const m of ms) {
+                    const a = m.workArea;
+                    x1 = Math.min(x1, a.position.x);
+                    y1 = Math.min(y1, a.position.y);
+                    x2 = Math.max(x2, a.position.x + a.size.width);
+                    y2 = Math.max(y2, a.position.y + a.size.height);
+                }
+                return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+            } catch (e) {
+                console.warn('读取显示器失败：', e);
+                return null;
+            }
+        }
+
+        function startDrag(e) {
+            if (!isDesktop || e.button !== 0 || e.detail > 1) return;
+            // 正在全屏切换：窗口自己在动，这时候再拖会打架
+            if (toggling) return;
+            if (!e.target.closest('[data-drag-region]')) return;
+            if (e.target.closest('button, input, li, .quote-panel, .pos-toggle-group, .win-controls, .settings-panel')) return;
+            e.preventDefault();
+            try { document.documentElement.setPointerCapture(e.pointerId); } catch (_) { }
+            dragArmed = true;
+
+            Promise.all([
+                tauriWin.outerPosition(), tauriWin.innerSize(),
+                tauriWin.scaleFactor(), desktopBounds()
+            ]).then(([pos, size, sf, bounds]) => {
+                // 读状态要等一趟 IPC，这中间手可能已经松了（就是点了一下），
+                // 那这套状态就不能再装回去
+                if (!dragArmed) return;
+                // 尺寸和位置都换算成逻辑像素再存，只在写给系统时换回物理像素
+                drag = {
+                    sf,
+                    // 边界也必须换算成逻辑像素：monitor.workArea 报的是**物理**像素，
+                    // 而窗口位置这一路（outerPosition、screenX）全是逻辑像素。
+                    // 两种混着算，缩放不是 100% 时右边和下边就会算到屏幕外面去；
+                    // 左上角的界恒等于 0，两种单位下都是 0，所以唯独它看着是对的。
+                    bounds: bounds && {
+                        x: bounds.x / sf, y: bounds.y / sf,
+                        w: bounds.w / sf, h: bounds.h / sf
+                    },
+                    x0: pos.x / sf, y0: pos.y / sf,
+                    w: size.width / sf, h: size.height / sf,
+                    dx0: e.screenX, dy0: e.screenY,
+                    want: null, busy: false
+                };
+            }).catch(err => console.warn('读取窗口状态失败：', err));
+        }
+
+        function onDragMove(e) {
+            if (!drag || toggling) return;
+            const nx = drag.x0 + (e.screenX - drag.dx0);
+            const ny = drag.y0 + (e.screenY - drag.dy0);
+            let x = nx, y = ny;
+            const b = drag.bounds;
+            if (b) {
+                // 先吸附再夹紧：硬边界只保证「出不去」，想贴得严丝合缝
+                // 还得来回蹭 —— 这一下吸附把那点力气省掉
+                x = snapToEdge(nx, b.x, b.x + b.w, drag.w);
+                y = snapToEdge(ny, b.y, b.y + b.h, drag.h);
+                // 窗口比可用区还大时（缩放到极限），钉住左上角，别让它左右弹
+                x = drag.w >= b.w ? b.x : Math.min(Math.max(x, b.x), b.x + b.w - drag.w);
+                y = drag.h >= b.h ? b.y : Math.min(Math.max(y, b.y), b.y + b.h - drag.h);
+            }
+            drag.want = { x, y };
+            if (!drag.busy) pushDrag();
+        }
+
+        // setPosition 是 IPC，比 pointermove 慢，所以要节流：
+        // 手不停就只留最后一个目标，上一趟回来再发下一趟。
+        async function pushDrag() {
+            const d = drag;
+            if (!d) return;
+            const target = d.want;
+            d.want = null;
+            if (!target) return;
+            d.busy = true;
+            try {
+                await tauriWin.setPosition(physPos(
+                    Math.round(target.x * d.sf), Math.round(target.y * d.sf)));
+            } catch (e) {
+                console.warn('移动失败：', e);
+            }
+            d.busy = false;
+            if (drag === d && d.want) pushDrag();
+        }
+
+        function endDrag() {
+            dragArmed = false;
+            drag = null;
+        }
+
         // ========== 背景图片上传 & 颜色提取 ==========
         const bgFileInput = document.getElementById('bgFileInput');
         const bgUploadBtn = document.getElementById('bgUploadBtn');
@@ -685,6 +2078,11 @@
             const darkL = Math.max(20, primaryL - 15);
             const primaryDark = hslToRgbStr(h, primaryS, darkL);
 
+            // 浅色：同一色相，亮度 +18（和默认绿的 #66bb6a → #a5d6a7 是同一档）。
+            // 进度条那种「由浅到实」的渐变拿它当起点，换壁纸时两头一起变。
+            const lightL = Math.min(88, primaryL + 18);
+            const primaryLight = hslToRgbStr(h, primaryS, lightL);
+
             // 强调色：非常淡的版本
             const accentL = Math.min(95, primaryL + 35);
             const accentS = Math.max(15, primaryS - 20);
@@ -692,6 +2090,7 @@
 
             root.style.setProperty('--primary', primary);
             root.style.setProperty('--primary-dark', primaryDark);
+            root.style.setProperty('--primary-light', primaryLight);
             root.style.setProperty('--accent', accent);
         }
 
@@ -700,37 +2099,64 @@
             const root = document.documentElement;
             root.style.removeProperty('--primary');
             root.style.removeProperty('--primary-dark');
+            root.style.removeProperty('--primary-light');
             root.style.removeProperty('--accent');
         }
 
         // 应用背景图片
         function applyBackground(imageDataUrl) {
-            document.body.style.backgroundImage = `url('${imageDataUrl}')`;
-            // 同步更新 favicon
+            // 壁纸写在 CSS 变量上：网页端 body 用，桌面端卡片用
+            document.documentElement.style.setProperty('--wallpaper', `url('${imageDataUrl}')`);
+            // 同步更新 favicon（网页端）/ 任务栏图标（桌面端）
             const favicon = document.querySelector('link[rel="icon"]');
             if (favicon) favicon.href = imageDataUrl;
+            syncAppIcon(imageDataUrl);
             // 保存到 localStorage
             try {
                 localStorage.setItem(BG_STORAGE_KEY, imageDataUrl);
             } catch (e) {
                 console.warn('背景图片过大，无法保存到本地存储');
             }
-            bgResetBtn.style.display = 'flex';
         }
 
         // 重置背景
         function resetBackground() {
-            document.body.style.backgroundImage = "url('./bg.png')";
-            // 重置 favicon
+            document.documentElement.style.setProperty('--wallpaper', "url('./bg.png')");
+            // 重置 favicon / 任务栏图标
             const favicon = document.querySelector('link[rel="icon"]');
             if (favicon) favicon.href = './bg.png';
+            syncAppIcon('./bg.png');
             localStorage.removeItem(BG_STORAGE_KEY);
             localStorage.removeItem(BG_COLOR_KEY);
             resetThemeColors();
-            bgResetBtn.style.display = 'none';
         }
 
         // 处理图片文件
+        // Chromium 给 CSS 里的 URL 设了 2MB 上限（2,097,152 字符），超了会
+        // **静默丢弃** —— 不报错，就是不画。而壁纸正是走 CSS 变量 var() 取用的，
+        // 所以撞上去的表现很迷惑：主题色变了、背景纹丝不动。
+        // 因为取色走的是 <img>，那条路没有这个长度限制。
+        // 压到这个数以下，留足余量。
+        const WALLPAPER_BUDGET = 1.2e6;
+
+        // 把图压成一条安分守己的 JPEG data URL：先按宽度封顶，还大就降质量，
+        // 再不行继续缩尺寸。返回 null = 压不下去（正常不该发生）。
+        function encodeWallpaper(img) {
+            let scale = Math.min(1, 1920 / img.width);
+            for (let pass = 0; pass < 6; pass++) {
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.max(1, Math.round(img.width * scale));
+                canvas.height = Math.max(1, Math.round(img.height * scale));
+                canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                for (const q of [0.85, 0.7, 0.55]) {
+                    const url = canvas.toDataURL('image/jpeg', q);
+                    if (url.length <= WALLPAPER_BUDGET) return url;
+                }
+                scale *= 0.7;
+            }
+            return null;
+        }
+
         function handleImageFile(file) {
             if (!file || !file.type.startsWith('image/')) return;
 
@@ -738,18 +2164,14 @@
             reader.onload = function (e) {
                 const dataUrl = e.target.result;
 
-                // 压缩大图（保持最大宽度 1920px）
+                // 太宽、或者原图本身就超过了 CSS 吃得下的长度，都要重编码。
+                // **只看宽度是不够的** —— 一张 1920 宽的 PNG 也能有两三 MB，
+                // 正好从「只压 width > 1920」这个条件底下漏过去。
                 const img = new Image();
                 img.onload = function () {
                     let finalDataUrl = dataUrl;
-                    if (img.width > 1920) {
-                        const canvas = document.createElement('canvas');
-                        const ratio = 1920 / img.width;
-                        canvas.width = 1920;
-                        canvas.height = Math.round(img.height * ratio);
-                        const ctx = canvas.getContext('2d');
-                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-                        finalDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                    if (img.width > 1920 || dataUrl.length > WALLPAPER_BUDGET) {
+                        finalDataUrl = encodeWallpaper(img) || finalDataUrl;
                     }
 
                     // 设置背景
@@ -771,13 +2193,17 @@
         }
 
         // 事件绑定
-        bgUploadBtn.addEventListener('click', () => bgFileInput.click());
+        bgUploadBtn.addEventListener('click', () => {
+            bgFileInput.click();
+        });
         bgFileInput.addEventListener('change', (e) => {
             if (e.target.files && e.target.files[0]) {
                 handleImageFile(e.target.files[0]);
             }
             // 重置 input 以便重新选择同一文件
             bgFileInput.value = '';
+            // 文件对话框是模态的，回来时「点外面关闭」不会触发，手动收一下
+            closeSettings();
         });
         bgResetBtn.addEventListener('click', resetBackground);
 
@@ -798,11 +2224,21 @@
         (function initBackground() {
             const savedBg = localStorage.getItem(BG_STORAGE_KEY);
             if (savedBg) {
-                document.body.style.backgroundImage = `url('${savedBg}')`;
-                // 恢复 favicon
-                const favicon = document.querySelector('link[rel="icon"]');
-                if (favicon) favicon.href = savedBg;
-                bgResetBtn.style.display = 'flex';
+                if (savedBg.length > WALLPAPER_BUDGET) {
+                    // 老版本存下来的图可能超过了 CSS 吃得下的长度（2MB 上限），
+                    // 那样贴上去等于没贴。重新压一遍再存回去 ——
+                    // 顺便把被它占掉的 localStorage 空间腾出来。
+                    const img = new Image();
+                    img.onload = () => applyBackground(encodeWallpaper(img) || savedBg);
+                    img.onerror = () => applyBackground(savedBg);
+                    img.src = savedBg;
+                } else {
+                    document.documentElement.style.setProperty('--wallpaper', `url('${savedBg}')`);
+                    // 恢复 favicon / 任务栏图标
+                    const favicon = document.querySelector('link[rel="icon"]');
+                    if (favicon) favicon.href = savedBg;
+                    syncAppIcon(savedBg);
+                }
 
                 const savedColor = localStorage.getItem(BG_COLOR_KEY);
                 if (savedColor) {
@@ -822,28 +2258,39 @@
 
         let currentPos = localStorage.getItem(POS_STORAGE_KEY) || 'center';
 
+        // 卡片该不该自己左右平移？
+        //   网页端     —— 该（在页面里挪）
+        //   桌面 · 全屏 —— 该（窗口就是整块屏幕，卡片在屏幕里挪）
+        //   桌面 · 窗口 —— 不该（窗口整块就是内容，位置靠拖拽，没有左中右）
+        function cardMovesItself() {
+            return !isDesktop || document.documentElement.classList.contains('fullscreen');
+        }
+
+        function paintCardPosition(pos) {
+            container.classList.remove('pos-left', 'pos-center', 'pos-right');
+            if (cardMovesItself()) container.classList.add(`pos-${pos}`);
+        }
+
         function setCardPosition(pos, instant = false) {
             if (pos === currentPos && !instant) return;
             currentPos = pos;
 
-            if (instant) {
-                // 初始化：直接到位
-                container.classList.remove('pos-left', 'pos-center', 'pos-right');
-                container.classList.add(`pos-${pos}`);
+            const paint = () => {
+                paintCardPosition(pos);
                 posButtons.forEach(btn => {
                     btn.classList.toggle('active', btn.dataset.pos === pos);
                 });
                 localStorage.setItem(POS_STORAGE_KEY, pos);
+            };
+
+            if (instant) {
+                // 初始化：直接到位
+                paint();
             } else {
                 // 隐身 → 换位 → 显现
                 container.classList.add('hiding');
                 setTimeout(() => {
-                    container.classList.remove('pos-left', 'pos-center', 'pos-right');
-                    container.classList.add(`pos-${pos}`);
-                    posButtons.forEach(btn => {
-                        btn.classList.toggle('active', btn.dataset.pos === pos);
-                    });
-                    localStorage.setItem(POS_STORAGE_KEY, pos);
+                    paint();
                     // 强制回流确保位置已更新，再显现
                     void container.offsetWidth;
                     container.classList.remove('hiding');
@@ -857,18 +2304,16 @@
             });
         });
 
-        // 初始化位置（instant=true 避免加载时闪动画）
-        (function initPosition() {
+        // 初始化：先把窗口调成半屏并居中，再按偏好贴边
+        // （顺序反了会被尺寸变化顶偏，等于白贴一次）
+        (async function initPosition() {
+            await fitWindowSize();
             const savedPos = localStorage.getItem(POS_STORAGE_KEY) || 'center';
             setCardPosition(savedPos, true);
         })();
 
         // ========== 原有 Todo 逻辑 ==========
-        // 1. 日期显示
-        const dateOptions = { month: 'short', day: 'numeric', weekday: 'short' };
-        document.getElementById('currentDate').innerText = new Date().toLocaleDateString('en-US', dateOptions).toUpperCase();
-
-        // 2. 核心逻辑
+        // 1. 核心逻辑
         const input = document.getElementById('todoInput');
         const list = document.getElementById('todoList');
         const progressBar = document.getElementById('progressBar');
@@ -983,6 +2428,282 @@
 
         // 初始显示
         showQuote(false);
+
+        // ========== 设置面板 ==========
+        // 换背景 / 磨砂 / 两个显示开关都收在这一个面板里，头部就只剩一颗齿轮。
+        //
+        // 两类设置，两种落法：
+        //   磨砂那两项 —— 把值写进 :root 的 --glass / --glass-blur，
+        //                 所有玻璃组件自己跟着变，没有逐个组件改样式这一说
+        //   显示开关   —— 往 html 上挂 hide-clock-win / hide-clock-full / hide-quote 类，由 CSS 决定藏谁
+        const SETTINGS_KEY = 'settings_v1';
+        const settingsPanel = document.getElementById('settingsPanel');
+        const settingsBtn = document.getElementById('settingsBtn');
+        const glassAlpha = document.getElementById('glassAlpha');
+        const glassBlur = document.getElementById('glassBlur');
+        const clockScaleWin = document.getElementById('clockScaleWin');
+        const clockScaleFull = document.getElementById('clockScaleFull');
+        const showDotWin = document.getElementById('dotClockWin');
+        const showDotFull = document.getElementById('dotClockFull');
+        const quoteToggle = document.getElementById('quoteToggle');
+
+        // 默认值就是 index.html 里写死的那些
+        const DEFAULTS = {
+            alpha: 0.55, blur: 20,
+            clockScaleWin: 1, clockScaleFull: 1,
+            clockWin: true, clockFull: true, quote: true
+        };
+        let settings = Object.assign({}, DEFAULTS);
+
+        // 圆点的亮 / 灭：开关状态写进 class，顺带给读屏软件留一句话
+        function setDot(el, on) {
+            el.classList.toggle('on', on);
+            el.setAttribute('aria-checked', String(on));
+        }
+
+        function applySettings() {
+            const root = document.documentElement;
+            root.style.setProperty('--glass', settings.alpha);
+            root.style.setProperty('--glass-blur', settings.blur + 'px');
+            root.style.setProperty('--clock-scale-win', settings.clockScaleWin);
+            root.style.setProperty('--clock-scale-full', settings.clockScaleFull);
+            // 两块时间各藏各的，互不牵连
+            root.classList.toggle('hide-clock-win', !settings.clockWin);
+            root.classList.toggle('hide-clock-full', !settings.clockFull);
+            root.classList.toggle('hide-quote', !settings.quote);
+            // 两颗圆点：亮着 = 显示中，和「显示格言」那颗按钮一个道理
+            setDot(showDotWin, settings.clockWin);
+            setDot(showDotFull, settings.clockFull);
+            // 「显示格言」是颗开关按钮，样子得跟着状态走
+            quoteToggle.classList.toggle('on', settings.quote);
+        }
+
+        // 读页面当前状态填进控件，保证「控件显示什么」和「实际是什么」一致
+        function syncSettingsControls() {
+            // 滑块上写的是「透明度」，变量存的是「浓度」，这里翻一下
+            glassAlpha.value = Math.round((1 - settings.alpha) * 100);
+            glassBlur.value = settings.blur;
+            clockScaleWin.value = Math.round(settings.clockScaleWin * 100);
+            clockScaleFull.value = Math.round(settings.clockScaleFull * 100);
+        }
+
+        // 存和生效分开：绝大多数控件是「边拖边生效」，
+        // 只有时间框大小要延后生效（见 beginClockResize）。
+        function saveSettings() {
+            try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { }
+        }
+
+        function commitSettings() {
+            applySettings();
+            saveSettings();
+        }
+
+        glassAlpha.addEventListener('input', () => {
+            settings.alpha = 1 - Number(glassAlpha.value) / 100;
+            commitSettings();
+        });
+
+        glassBlur.addEventListener('input', () => {
+            settings.blur = Number(glassBlur.value);
+            commitSettings();
+        });
+
+        // 拖「窗口时间」滑块：过程不要让人看见。
+        // 先让时间框淡出，改动期间它一直不在场；等手停了（或连点结束）才把
+        // 新尺寸写进去 —— 此刻它已经全透明，改多大都看不见 —— 再撤掉这个类
+        // 让它按新尺寸淡回来。直接边拖边改的话，会眼睁睁看着它一帧帧长大缩小，
+        // 很廉价。
+        //
+        // 全屏那条滑块不用这么伺候：全屏的时间框只在发呆模式露面，
+        // 而设置面板开着时永远不会进入发呆模式，所以它本来就看不见。
+        let clockResizeTimer = null;
+        function beginClockResize() {
+            document.documentElement.classList.add('resizing-clock');
+            clearTimeout(clockResizeTimer);
+            clockResizeTimer = setTimeout(() => {
+                applySettings();
+                document.documentElement.classList.remove('resizing-clock');
+            }, 300);   // 比 CSS 那条 0.25s 长一点，确保写新尺寸时它已经淡没了
+        }
+
+        clockScaleWin.addEventListener('input', () => {
+            settings.clockScaleWin = Number(clockScaleWin.value) / 100;
+            saveSettings();
+            beginClockResize();
+        });
+
+        clockScaleFull.addEventListener('input', () => {
+            settings.clockScaleFull = Number(clockScaleFull.value) / 100;
+            saveSettings();
+            applySettings();
+        });
+
+        // 两颗圆点就是开关本身，按一下翻个面
+        showDotWin.addEventListener('click', () => {
+            settings.clockWin = !settings.clockWin;
+            commitSettings();
+        });
+
+        showDotFull.addEventListener('click', () => {
+            settings.clockFull = !settings.clockFull;
+            commitSettings();
+        });
+
+        // 显示格言是颗开关按钮，不是勾选框：按一下翻个面
+        quoteToggle.addEventListener('click', () => {
+            settings.quote = !settings.quote;
+            commitSettings();
+        });
+
+        // 面板挂在 body 上、坐标得现算，因为按钮在窗口模式和全屏模式下
+        // 待的地方不一样（全屏时卡片在屏幕正中），CSS 里写不出一个通用位置
+        function openSettings() {
+            settingsPanel.classList.add('open');
+            settingsBtn.classList.add('active');
+            const r = settingsBtn.getBoundingClientRect();
+            const w = settingsPanel.offsetWidth;
+            const h = settingsPanel.offsetHeight;
+            const left = Math.min(Math.max(12, r.left), window.innerWidth - w - 12);
+            let top = r.bottom + 10;
+            // 底下装不下就翻到按钮上头去
+            if (top + h > window.innerHeight - 12) top = Math.max(12, r.top - h - 10);
+            settingsPanel.style.left = left + 'px';
+            settingsPanel.style.top = top + 'px';
+        }
+
+        function closeSettings() {
+            settingsPanel.classList.remove('open');
+            settingsBtn.classList.remove('active');
+        }
+
+        settingsBtn.addEventListener('click', (e) => {
+            // 别让下面那个「点外面就关」的监听立刻把它又关掉
+            e.stopPropagation();
+            if (settingsPanel.classList.contains('open')) closeSettings();
+            else openSettings();
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!settingsPanel.classList.contains('open')) return;
+            if (e.target.closest('#settingsPanel, #settingsBtn')) return;
+            closeSettings();
+        });
+
+        // 窗口大小一变面板就对不准按钮了，直接收起来
+        window.addEventListener('resize', closeSettings);
+
+        (function initSettings() {
+            let saved = null;
+            try { saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)); } catch (e) { }
+            for (const k of Object.keys(DEFAULTS)) {
+                if (saved && typeof saved[k] === typeof DEFAULTS[k]) settings[k] = saved[k];
+            }
+            applySettings();
+            syncSettingsControls();
+        })();
+
+        // ========== 时间 ==========
+        // 窗口拉高之后左栏空着会显得荒，放个时间正好。
+        // .clock 默认 display:none，只在桌面窗口模式下露出来；
+        // 设置里还能整个关掉（html.hide-clock-win），全屏那块另有一条开关。
+        const clockTime = document.getElementById('clockTime');
+
+        function tickClock() {
+            const now = new Date();
+            clockTime.textContent =
+                String(now.getHours()).padStart(2, '0') + ':' +
+                String(now.getMinutes()).padStart(2, '0');
+            // 只显示到分钟：算到下一个整分再画，不必每秒醒一次
+            setTimeout(tickClock, (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 50);
+        }
+
+        tickClock();
+
+        // ========== 全屏闲置：鼠标不动就只剩壁纸 ==========
+        // 触发条件是「两个都没有」：指针没压在任何组件上，而且三秒没动。
+        // 任一条件不成立就不收 —— 鼠标搁在卡片上发呆、或者正敲着字，都不该收。
+        const IDLE_MS = 3000;
+        let idleTimer = null;
+
+        // 指针底下是不是压着某个组件？直接问浏览器的 :hover 最准：
+        // 不用自己拿 mouseenter/mouseleave 记账（漏一个就永远不收），
+        // 也不会被层级、pointer-events 这些东西绕晕。
+        const HOVER_SELECTOR = [
+            '.container:hover',
+            '.quote-panel:hover',
+            '.pos-toggle-group:hover',
+            '.win-controls:hover',
+            '#settingsBtn:hover',
+            '.settings-panel:hover'
+        ].join(', ');
+
+        function uiIsBusy() {
+            // 设置面板开着就别收 —— 人正在调东西，收掉最烦
+            if (settingsPanel.classList.contains('open')) return true;
+            return !!document.querySelector(HOVER_SELECTOR);
+        }
+
+        function showUI() {
+            document.documentElement.classList.remove('idle');
+        }
+
+        // 重新开始数三秒。窗口模式 / 浏览器里直接不数（闲置收起只在全屏存在）。
+        function armIdleTimer() {
+            clearTimeout(idleTimer);
+            if (!isDesktop) return;
+            if (!document.documentElement.classList.contains('fullscreen')) return;
+            const check = () => {
+                // 鼠标正压在组件上，或者人正在打字：先不收，过三秒再看
+                if (uiIsBusy()) {
+                    idleTimer = setTimeout(check, IDLE_MS);
+                    return;
+                }
+                document.documentElement.classList.add('idle');
+            };
+            idleTimer = setTimeout(check, IDLE_MS);
+        }
+
+        if (isDesktop) {
+            // 「动一下」= 鼠标动了 / 按了键 / 点了下。全屏下这三样都算人还在。
+            // 键盘也算进来是因为：把鼠标甩到一边专心敲字时，屏幕不该黑下去。
+            ['mousemove', 'mousedown', 'keydown'].forEach(evt => {
+                document.addEventListener(evt, () => {
+                    if (!document.documentElement.classList.contains('fullscreen')) return;
+                    showUI();
+                    armIdleTimer();
+                });
+            });
+        }
+
+        // ========== 鼠标移出窗口：收起交互的部分 ==========
+        // 窗口模式下鼠标离开窗口（去了桌面 / 别的程序），把待办栏和设置收起来，
+        // 只留壁纸 + 时间 + 格言。鼠标一回来就还原。
+        //
+        // 只在窗口模式管用：全屏那边有发呆模式负责同一件事，两套一起上会打架。
+        //
+        // 离开时压 250ms 再收 —— 鼠标擦着窗口边划过去不该让整块面板跳一下。
+        // 回来则是立刻的：要用了就该马上在。
+        const ZEN_DELAY = 250;
+        let zenTimer = null;
+
+        function applyZen(on) {
+            document.documentElement.classList.toggle('zen', on);
+            if (on) closeSettings();
+        }
+
+        if (isDesktop) {
+            document.documentElement.addEventListener('mouseleave', () => {
+                if (document.documentElement.classList.contains('fullscreen')) return;
+                clearTimeout(zenTimer);
+                zenTimer = setTimeout(() => applyZen(true), ZEN_DELAY);
+            });
+
+            document.documentElement.addEventListener('mouseenter', () => {
+                if (!document.documentElement.classList.contains('zen')) return;
+                clearTimeout(zenTimer);
+                applyZen(false);
+            });
+        }
     </script>
 </body>
 
