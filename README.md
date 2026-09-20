@@ -129,6 +129,9 @@
 点 `✕` 只是把窗口收进**系统托盘** —— 待办是常驻的东西，一点就整个没了不合理。
 托盘图标右键：**显示主窗口 / 退出**。
 
+后台已经有一个在跑了，再双击一次图标**不会起第二个** —— 它会把原来那个叫到面前
+（要是正收成悬浮块，就顺手摊开）。两个托盘图标、两份互不相干的待办，这种事不会发生。
+
 ---
 
 ## 🚀 当网页用
@@ -174,8 +177,8 @@ npm run dev        # 开发模式：改根目录的源文件即时刷新
 ### 发一个新版本
 
 ```bash
-git tag v1.1.1
-git push green-tea-list v1.1.1      # 这个仓库的 remote 叫 green-tea-list，不是 origin
+git tag v1.1.2
+git push green-tea-list v1.1.2      # 这个仓库的 remote 叫 green-tea-list，不是 origin
 ```
 
 推 tag 会触发 [GitHub Actions](.github/workflows/release.yml)：在 Windows / macOS /
