@@ -1101,6 +1101,46 @@
             transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         }
 
+        /* ================= 收起后那颗悬浮块 =================
+
+           窗口模式下点到软件外面（桌面、别的程序），整块窗收成这颗方块，
+           点它再摊回去。全屏不参与 —— 那边有发呆模式管同一件事。
+
+           窗口本身是 transparent 的，缩到方块大小之后就只剩中间这张图 ——
+           看上去就是「窗口没了，桌上留了一只猫」。
+
+           inset:0 铺满窗口：这时窗口真的只有这么大，四角露出去的是桌面。 */
+        .dock {
+            display: none;
+            position: fixed;
+            inset: 0;
+            padding: 0;
+            border: none;
+            background: url('./dock.png') center / contain no-repeat;
+            /* 光标提示它拖得动 —— 点按展开、长按/拖动搬走，但第一眼能看出
+               「这东西可以抓」，比只写个 pointer 强 */
+            cursor: grab;
+            touch-action: none;
+        }
+
+        .dock:active {
+            cursor: grabbing;
+        }
+
+        html.desktop.collapsed .dock {
+            display: block;
+        }
+
+        /* 收起来的时候，别的什么都不该露头 —— 窗口这时只有方块那么大，
+           留着那扇 960px 的卡片只会撑出一个巨大的溢出区 */
+        html.desktop.collapsed .container,
+        html.desktop.collapsed .quote-panel,
+        html.desktop.collapsed .pos-toggle-group,
+        html.desktop.collapsed .win-controls,
+        html.desktop.collapsed .settings-panel {
+            display: none;
+        }
+
         /* ================= 背景选择器 =================
 
            参考一个「手风琴画廊」组件：几张图并排，指到哪张哪张展开、
@@ -1515,6 +1555,9 @@
         <span class="quote-text" id="quoteText"></span>
     </div>
 
+    <!-- 收起后那颗悬浮块：窗口模式下点到软件外面，整块缩成它，点一下再摊回去 -->
+    <button class="dock" id="dock" title="点一下展开"></button>
+
     <!-- 背景选择器：铺满整块窗口，五张预设并排成手风琴 -->
     <div class="bg-picker" id="bgPicker">
         <div class="bg-picker__rail" id="bgPickerRail"></div>
@@ -1555,6 +1598,14 @@
             <span class="sp-label">时间颜色</span>
             <input type="range" class="sp-tone" id="clockTone" min="0" max="100" step="5" value="0">
         </label>
+        <div class="sp-row">
+            <span class="sp-label">悬浮块大小</span>
+            <div class="sp-inline">
+                <input type="range" id="dockSize" min="60" max="200" step="4" value="108">
+                <button class="sp-dot on" id="dotDock" role="switch" aria-checked="true"
+                    title="悬浮块 · 开 / 关"></button>
+            </div>
+        </div>
         <div class="sp-row">
             <button class="sp-btn sp-toggle on" id="quoteToggle">显示格言</button>
         </div>
@@ -1940,8 +1991,11 @@
             placeQuotePanel();
             document.getElementById('winCloseBtn')
                 .addEventListener('click', () => tauriWin.close());
-            document.getElementById('winMinBtn')
-                .addEventListener('click', () => tauriWin.minimize());
+            document.getElementById('winMinBtn').addEventListener('click', () => {
+                // 最小化也会让窗口失焦，但那不是「人走开了」，别顺手收成悬浮块
+                holdCollapse(3000);
+                tauriWin.minimize();
+            });
             document.getElementById('winFullBtn')
                 .addEventListener('click', toggleFullscreen);
 
@@ -1949,6 +2003,9 @@
             document.addEventListener('keydown', (e) => {
                 if (e.key === 'F11') {
                     e.preventDefault();
+                    // 收成悬浮块时不切全屏：那会儿窗口就 108px，切过去
+                    // 是一整屏空白。先点开方块再说。
+                    if (collapsed) return;
                     toggleFullscreen();
                 } else if (e.key === 'Escape') {
                     // 磨砂面板开着时 Esc 先关它，别顺手把全屏也退了
@@ -2200,9 +2257,14 @@
 
         // 事件绑定
         bgUploadBtn.addEventListener('click', () => {
+            // 系统文件对话框一弹出来，本窗口必然失焦 —— 但那不是「人走开了」，
+            // 先领一张通行证，免得选完壁纸回来窗口已经缩成一颗方块。
+            // 时间给得宽，是因为人挑图片可能要挑一会儿。
+            holdCollapse(60000);
             bgFileInput.click();
         });
         bgFileInput.addEventListener('change', (e) => {
+            unlockAt = 0;
             if (e.target.files && e.target.files[0]) {
                 handleImageFile(e.target.files[0]);
             }
@@ -2319,6 +2381,247 @@
                 closeBgPicker();
             }
         }, true);
+
+        /* ============================================================
+           点到软件外面 → 收成一颗悬浮块
+
+           窗口一失焦（点了别的窗口 / 桌面）就整块收起来：淡掉 → 缩成方块、
+           贴住最近的屏幕边、上下居中、置顶，再淡回来。点它一下原样摊回去 ——
+           尺寸和位置都记着，不会「一展开就跑偏」。
+
+           两条豁免，都是「失焦了但人没走开」：
+             · 换背景 —— 原生文件对话框是另开一个窗口，我们必然失焦
+             · 最小化 —— 更不用说
+           所以这两个动作先领一张「这段时间别收」的通行证（holdCollapse），
+           等窗口重新拿到焦点就作废。
+
+           全屏不掺和：那边有发呆模式管收界面，两套一起上会打架。
+
+           ⚠️ 上一版这里栽在一个权限上：收起的最后一步调 setAlwaysOnTop，
+           而 capabilities 里从来没给过 allow-set-always-on-top —— 调用抛异常，
+           catch 回滚了类名却没回滚已经改小的窗口，于是留下一个 72px 的小窗
+           里装着正常布局。权限补在 src-tauri/capabilities/default.json。
+           ============================================================ */
+        let collapsed = false;
+        let docking = false;     // 收起 / 展开的动画进行中
+        let dockState = null;    // 收起来之前的状态：w/h 是逻辑像素，x/y 是屏幕坐标
+        let unlockAt = 0;        // 这个时刻之前不许收
+
+        function holdCollapse(ms) {
+            unlockAt = Date.now() + ms;
+        }
+
+        async function collapseToDock() {
+            if (!isDesktop || collapsed || docking || toggling) return;
+            if (!settings.dock) return;   // 设置里把悬浮块关了
+            if (document.documentElement.classList.contains('fullscreen')) return;
+            docking = true;
+            toggling = true;    // 拖拽 / 缩放这时候都该让开
+            try {
+                const [pos, size, monitor, sf] = await Promise.all([
+                    tauriWin.outerPosition(),
+                    tauriWin.innerSize(),
+                    tauri.window.currentMonitor(),
+                    tauriWin.scaleFactor(),
+                ]);
+                dockState = { x: pos.x, y: pos.y, w: size.width / sf, h: size.height / sf };
+                collapsed = true;
+                closeSettings();
+
+                // 和全屏切换同一套路子：整块淡掉 → 一步换形态 → 淡回来。
+                // 中间那下要缩到角落去，看得见就难看，所以也藏在全黑里做。
+                document.documentElement.classList.add('toggling');
+                await wait(FADE_MS);
+                document.documentElement.classList.add('collapsed');
+
+                const box = settings.dockSize;    // 逻辑像素，正方形（图是方的）
+                const side = box * sf;            // 贴边算的是屏幕坐标，用物理像素
+                await tauriWin.setSize(logSize(box, box));
+                const area = monitor && monitor.workArea;
+                if (area) {
+                    // 贴着近的那条竖边（左半屏贴左、右半屏贴右），上下居中
+                    const x = (pos.x + size.width / 2) < (area.position.x + area.size.width / 2)
+                        ? area.position.x
+                        : area.position.x + area.size.width - side;
+                    const y = area.position.y + Math.round((area.size.height - side) / 2);
+                    await tauriWin.setPosition(physPos(Math.round(x), Math.round(y)));
+                }
+                await tauriWin.setAlwaysOnTop(true);
+                await raf();
+                document.documentElement.classList.remove('toggling');
+            } catch (e) {
+                // 中途失败就退回原样，别把窗口扔在一个半收不收的状态里
+                console.warn('收起失败：', e);
+                document.documentElement.classList.remove('toggling', 'collapsed');
+                collapsed = false;
+            }
+            toggling = false;
+            docking = false;
+        }
+
+        async function expandFromDock() {
+            if (!collapsed || docking) return;
+            docking = true;
+            toggling = true;
+            try {
+                document.documentElement.classList.add('toggling');
+                await wait(FADE_MS);
+                await tauriWin.setAlwaysOnTop(false);
+                document.documentElement.classList.remove('collapsed');
+                if (dockState) {
+                    await tauriWin.setSize(logSize(dockState.w, dockState.h));
+                    await tauriWin.setPosition(physPos(dockState.x, dockState.y));
+                }
+                await raf();
+                document.documentElement.classList.remove('toggling');
+            } catch (e) {
+                console.warn('展开失败：', e);
+                document.documentElement.classList.remove('toggling');
+            }
+            collapsed = false;
+            toggling = false;
+            docking = false;
+            showUI();
+        }
+
+        /* --- 方块上的手势：点按展开，长按 / 拖动则搬走 ---------------
+
+           两者必须分开：
+             点按（很快松手、几乎没挪动）→ 展开窗口
+             长按 / 拖过                → 不展开，拖着方块走，松手吸到屏幕边上
+
+           判据是「松手那一刻，是不是短按且没挪过」—— 长按住不放即使没动
+           也不算点按，免得手一抖窗口就弹出来。 */
+        const DOCK_LONG_PRESS = 260;   // 毫秒，按住超过这么久就算长按
+        const DOCK_SLOP = 5;           // 像素，挪动超过这么多就算拖动
+
+        let dockDrag = null;
+
+        // setPosition 是 IPC，比 pointermove 慢，所以要节流：
+        // 手不停就只留最后一个目标，上一趟回来再发下一趟
+        async function pushDockDrag() {
+            const d = dockDrag;
+            if (!d) return;
+            const target = d.want;
+            d.want = null;
+            if (!target) return;
+            d.busy = true;
+            try {
+                await tauriWin.setPosition(physPos(
+                    Math.round(target.x * d.sf), Math.round(target.y * d.sf)));
+            } catch (_) { }
+            d.busy = false;
+            if (dockDrag === d && d.want) pushDockDrag();
+        }
+
+        // 一小段补间，给吸附用。就一百多毫秒，不值得为它搭一套动画框架
+        function tweenDock(x0, y0, x1, y1, ms) {
+            return new Promise(resolve => {
+                const t0 = performance.now();
+                const step = now => {
+                    const t = Math.min(1, (now - t0) / ms);
+                    const k = 1 - Math.pow(1 - t, 3);   // easeOutCubic
+                    tauriWin.setPosition(physPos(
+                        Math.round(x0 + (x1 - x0) * k),
+                        Math.round(y0 + (y1 - y0) * k)));
+                    if (t < 1) requestAnimationFrame(step);
+                    else resolve();
+                };
+                requestAnimationFrame(step);
+            });
+        }
+
+        // 松手后吸到最近的屏幕左 / 右边。只吸横向 —— 纵向留在你放下的地方，
+        // 这样「贴着右边靠上」这种位置也留得住。
+        async function snapDockToEdge() {
+            if (!isDesktop || !collapsed) return;
+            try {
+                const [pos, size, monitor, sf] = await Promise.all([
+                    tauriWin.outerPosition(), tauriWin.innerSize(),
+                    tauri.window.currentMonitor(), tauriWin.scaleFactor(),
+                ]);
+                const area = monitor && monitor.workArea;
+                if (!area) return;
+                const w = size.width, h = size.height;
+                const mid = area.position.x + area.size.width / 2;
+                const toLeft = (pos.x + w / 2) < mid;
+                const tx = toLeft
+                    ? area.position.x
+                    : area.position.x + area.size.width - w;
+                // 纵向别掉出工作区
+                const ty = Math.min(
+                    Math.max(pos.y, area.position.y),
+                    area.position.y + area.size.height - h);
+                if (tx === pos.x && ty === pos.y) return;
+                await tweenDock(pos.x, pos.y, tx, ty, 170);
+            } catch (e) {
+                console.warn('吸附失败：', e);
+            }
+        }
+
+        if (isDesktop) {
+            const dock = document.getElementById('dock');
+
+            dock.addEventListener('pointerdown', async (e) => {
+                if (!collapsed || e.button !== 0) return;
+                e.preventDefault();
+                try { dock.setPointerCapture(e.pointerId); } catch (_) { }
+                const d = { t0: Date.now(), x0: e.screenX, y0: e.screenY,
+                            moved: false, rect: null, want: null, busy: false, sf: 1 };
+                dockDrag = d;
+                // 起点要等一趟 IPC，这中间手可能已经松了 —— 松了就别再装回去
+                try {
+                    const [pos, size, sf] = await Promise.all([
+                        tauriWin.outerPosition(), tauriWin.innerSize(), tauriWin.scaleFactor(),
+                    ]);
+                    if (dockDrag !== d) return;
+                    d.sf = sf;
+                    d.rect = { x: pos.x / sf, y: pos.y / sf,
+                               w: size.width / sf, h: size.height / sf };
+                } catch (_) { }
+            });
+
+            dock.addEventListener('pointermove', (e) => {
+                const d = dockDrag;
+                if (!d || !d.rect) return;
+                const dx = e.screenX - d.x0;
+                const dy = e.screenY - d.y0;
+                if (!d.moved && Math.hypot(dx, dy) < DOCK_SLOP) return;
+                d.moved = true;
+                d.want = { x: d.rect.x + dx, y: d.rect.y + dy };
+                if (!d.busy) pushDockDrag();
+            });
+
+            dock.addEventListener('pointerup', () => {
+                const d = dockDrag;
+                if (!d) return;
+                dockDrag = null;
+                const quick = Date.now() - d.t0 < DOCK_LONG_PRESS;
+                if (!d.moved && quick) {
+                    expandFromDock();          // 点按 → 弹窗口
+                } else if (d.moved) {
+                    snapDockToEdge();          // 拖过 → 吸边
+                }
+                // 长按没动：什么都不做，既不展开也不吸
+            });
+
+            dock.addEventListener('pointercancel', () => { dockDrag = null; });
+
+            // 窗口自己报失焦最准（点桌面、点别的程序都算），
+            // 比 webview 那套 blur 事件可靠 —— 后者在原生对话框上还会漏
+            tauriWin.onFocusChanged((ev) => {
+                const focused = typeof ev === 'boolean' ? ev : !!(ev && ev.payload);
+                if (focused) {
+                    unlockAt = 0;                 // 人回来了，通行证作废
+                    // 这里**不能**顺手展开。收起状态下点方块会让窗口拿到焦点，
+                    // 一展开就等于「点什么都会弹窗口」—— 长按和拖动全废了。
+                    // 展开只由方块自己的点按判断说了算（见 pointerup）。
+                    return;
+                }
+                if (Date.now() < unlockAt) return;
+                collapseToDock();
+            });
+        }
 
         // ========== 卡片位置切换 ==========
         const POS_STORAGE_KEY = 'card_position_v1';
@@ -2514,15 +2817,17 @@
         const clockScaleWin = document.getElementById('clockScaleWin');
         const clockScaleFull = document.getElementById('clockScaleFull');
         const clockTone = document.getElementById('clockTone');
+        const dockSize = document.getElementById('dockSize');
         const showDotWin = document.getElementById('dotClockWin');
+        const showDotDock = document.getElementById('dotDock');
         const showDotFull = document.getElementById('dotClockFull');
         const quoteToggle = document.getElementById('quoteToggle');
 
         // 默认值就是 index.html 里写死的那些
         const DEFAULTS = {
             alpha: 0.55, blur: 20,
-            clockScaleWin: 1, clockScaleFull: 1, clockTone: 0,
-            clockWin: true, clockFull: true, quote: true
+            clockScaleWin: 1, clockScaleFull: 1, clockTone: 0, dockSize: 108,
+            clockWin: true, clockFull: true, quote: true, dock: true
         };
         let settings = Object.assign({}, DEFAULTS);
 
@@ -2546,6 +2851,9 @@
             // 两颗圆点：亮着 = 显示中，和「显示格言」那颗按钮一个道理
             setDot(showDotWin, settings.clockWin);
             setDot(showDotFull, settings.clockFull);
+            setDot(showDotDock, settings.dock);
+            // 关掉悬浮块之后那条大小滑块就没意义了，置灰
+            dockSize.disabled = !settings.dock;
             // 「显示格言」是颗开关按钮，样子得跟着状态走
             quoteToggle.classList.toggle('on', settings.quote);
         }
@@ -2558,6 +2866,7 @@
             clockScaleWin.value = Math.round(settings.clockScaleWin * 100);
             clockScaleFull.value = Math.round(settings.clockScaleFull * 100);
             clockTone.value = Math.round(settings.clockTone * 100);
+            dockSize.value = settings.dockSize;
         }
 
         // 存和生效分开：绝大多数控件是「边拖边生效」，
@@ -2618,10 +2927,23 @@
             commitSettings();
         });
 
+        // 悬浮块大小。只影响「收起来之后」那个方块，收起时才读，所以不用即时生效。
+        dockSize.addEventListener('input', () => {
+            settings.dockSize = Number(dockSize.value);
+            commitSettings();
+        });
+
         // 两颗圆点就是开关本身，按一下翻个面
         showDotWin.addEventListener('click', () => {
             settings.clockWin = !settings.clockWin;
             commitSettings();
+        });
+
+        // 悬浮块开关。关掉时如果正收着，先把它摊回来 —— 否则窗口就没了。
+        showDotDock.addEventListener('click', () => {
+            settings.dock = !settings.dock;
+            commitSettings();
+            if (!settings.dock && collapsed) expandFromDock();
         });
 
         showDotFull.addEventListener('click', () => {

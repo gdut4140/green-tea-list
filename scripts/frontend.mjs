@@ -11,8 +11,8 @@ import { mkdir, copyFile, readdir, rm, stat } from 'node:fs/promises'
 import { resolve, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// 网页本体：两个根文件 + 一整个背景图目录
-export const FILES = ['index.html', 'quotes.js']
+// 网页本体：三个根文件 + 一整个背景图目录
+export const FILES = ['index.html', 'quotes.js', 'dock.png']
 export const DIRS = ['backgrounds']
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')

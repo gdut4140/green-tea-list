@@ -13,6 +13,7 @@
     "core:window:allow-set-fullscreen",
     "core:window:allow-current-monitor",
     "core:window:allow-available-monitors",
+    "core:window:allow-set-always-on-top",
     "core:window:allow-set-icon"
   ]
 }
