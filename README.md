@@ -92,7 +92,8 @@
   缩放改的是稿子的比例，布局不会塌
 - **拖到离屏幕边 24px 以内自动吸附**，贴得严丝合缝
 - 鼠标**移出窗口**：待办栏和设置收起，时间滑到正中、格言通栏居中；
-  移回来立刻还原
+  移回来立刻还原。**正在输入框里敲字时不收** —— 鼠标挪开不代表人走了，
+  他可能只是把鼠标推到一边，眼睛还盯着待办在敲
 - 右上角那三颗 **全屏 / 最小化 / 关闭** 平时隐身，鼠标进卡片才淡出来 ——
   干净的桌面比常驻的按钮重要
 
@@ -119,6 +120,7 @@
 ### ✅ 待办清单
 
 - ➕ 添加 / ✔️ 勾选完成 / 🗑️ 删除
+- ⬇️ **勾掉的自动沉到最后**，取消勾选会回到原来那一组的位置
 - 📊 进度条实时反馈
 - 💾 localStorage 持久化
 
@@ -172,8 +174,8 @@ npm run dev        # 开发模式：改根目录的源文件即时刷新
 ### 发一个新版本
 
 ```bash
-git tag v1.1.0
-git push green-tea-list v1.1.0      # 这个仓库的 remote 叫 green-tea-list，不是 origin
+git tag v1.1.1
+git push green-tea-list v1.1.1      # 这个仓库的 remote 叫 green-tea-list，不是 origin
 ```
 
 推 tag 会触发 [GitHub Actions](.github/workflows/release.yml)：在 Windows / macOS /
