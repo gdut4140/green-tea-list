@@ -2717,8 +2717,17 @@
         }
 
         function render() {
+            // innerHTML 清空会把滚动位置一起清零，列表长了一点勾选就弹回顶部
+            const scrollTop = list.scrollTop;
             list.innerHTML = '';
-            todos.forEach((todo, idx) => {
+
+            // 做完的排到最后：未完成在前、已完成在后，两组各自保持原来的先后。
+            // sort 是稳定的（ES2019 起进了规范），所以同一组里的相对顺序不会乱。
+            // 排的是副本 —— todos 里的顺序始终是「添加顺序」，勾掉再取消勾选，
+            // 它会回到原来那一组的位置，而不是掉到该组末尾。
+            const ordered = todos.slice().sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0));
+
+            ordered.forEach((todo) => {
                 const li = document.createElement('li');
                 if (todo.done) li.classList.add('completed');
 
@@ -2741,6 +2750,9 @@
 
                     // 简单的状态切换动画
                     li.classList.toggle('completed');
+                    // 等勾选那下动画走完（复选框填充 + 划线）再重排 ——
+                    // 立刻 render 的话，这一条在手指底下就直接跳到列表末尾了
+                    setTimeout(render, 300);
                 });
 
                 li.querySelector('.del-btn').addEventListener('click', (e) => {
@@ -2749,13 +2761,18 @@
                     li.style.transform = 'translateX(20px)';
                     li.style.opacity = '0';
                     setTimeout(() => {
-                        todos.splice(idx, 1);
+                        // 认对象不认序号：渲染顺序是按完成状态排过的，
+                        // 序号和 todos 的下标早就对不上了，按序号删会删错条目
+                        const i = todos.indexOf(todo);
+                        if (i >= 0) todos.splice(i, 1);
                         save(); render();
                     }, 300);
                 });
 
                 list.appendChild(li);
             });
+
+            list.scrollTop = scrollTop;
             updateProgress();
         }
 
