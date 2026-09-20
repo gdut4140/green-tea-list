@@ -213,6 +213,11 @@ npm run portable   # 只要一个免安装的单文件 exe
 npm run dev        # 开发模式：改根目录的 index.html / quotes.js / backgrounds/ 即时刷新
 ```
 
+> ⚠️ `package.json` 里有一条看起来多余的 `"tauri": "tauri"` —— **别删**。
+> GitHub Actions 上的 `tauri-action` 是按 `npm run tauri build` 调的，少了这条
+> 整个 CI 会在第一步报 `Missing script: "tauri"` 然后四个平台一起挂。
+> 这是 `create-tauri-app` 模板的约定，我们这个脚手架当初是手写的，漏了。
+
 > 🎨 **换图标**：改根目录的 `icon.png`（正方形、1024 以上、带透明通道最好），
 > 然后 `npx tauri icon icon.png` —— 各平台那一整套尺寸会重新生成到
 > `src-tauri/icons/`，`tauri.conf.json` 里引的就是它们。
