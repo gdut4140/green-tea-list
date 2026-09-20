@@ -2772,6 +2772,13 @@
         document.getElementById('addBtn').onclick = handleAdd;
         input.addEventListener('keypress', (e) => { if (e.key === 'Enter') handleAdd(); });
 
+        // 点到输入框以外的地方就把光标收掉。浏览器不会因为点了空白处就自动
+        // blur 一个 input —— 光标会一直闪在那儿，看着像还在等你打字。
+        // 这同时也是「收起待办栏」的前提：焦点不走，typingTodo() 就一直为真。
+        document.addEventListener('pointerdown', (e) => {
+            if (e.target !== input) input.blur();
+        });
+
         // 初始化
         render();
 
