@@ -2691,6 +2691,14 @@
         const list = document.getElementById('todoList');
         const progressBar = document.getElementById('progressBar');
 
+        // 焦点是不是正落在输入框里 —— 「人还在待办这儿敲字」的唯一判据。
+        // 看焦点而不是「最近有没有敲键盘」：handleAdd() 结尾会 focus() 回来，
+        // 连着记好几条的时候，焦点其实一直没离开过输入框。
+        // 收起待办栏（zen）和全屏发呆（idle）都要问它。
+        function typingTodo() {
+            return document.activeElement === input;
+        }
+
         let todos = JSON.parse(localStorage.getItem('desktop_todos_v2')) || [];
 
         function save() {
@@ -3042,6 +3050,8 @@
         function uiIsBusy() {
             // 设置面板开着就别收 —— 人正在调东西，收掉最烦
             if (settingsPanel.classList.contains('open')) return true;
+            // 正在输入框里敲字：指针可能早就挪到一边去了，但人没走（见 typingTodo）
+            if (typingTodo()) return true;
             return !!document.querySelector(HOVER_SELECTOR);
         }
 
@@ -3087,23 +3097,42 @@
         // 回来则是立刻的：要用了就该马上在。
         const ZEN_DELAY = 250;
         let zenTimer = null;
+        let pointerOutside = false;
 
         function applyZen(on) {
             document.documentElement.classList.toggle('zen', on);
             if (on) closeSettings();
         }
 
+        // 正在输入框里写字的时候不收待办栏（判据在 typingTodo 里）——
+        // 鼠标挪出去不代表人走了，他可能只是把鼠标推到一边，眼睛还盯着待办在敲。
+        function armZen() {
+            clearTimeout(zenTimer);
+            // 到点再判一次，不在按下时就判死：这 250ms 里可能已经点回输入框了
+            zenTimer = setTimeout(() => { if (!typingTodo()) applyZen(true); }, ZEN_DELAY);
+        }
+
         if (isDesktop) {
             document.documentElement.addEventListener('mouseleave', () => {
+                pointerOutside = true;
                 if (document.documentElement.classList.contains('fullscreen')) return;
-                clearTimeout(zenTimer);
-                zenTimer = setTimeout(() => applyZen(true), ZEN_DELAY);
+                armZen();
             });
 
             document.documentElement.addEventListener('mouseenter', () => {
+                pointerOutside = false;
                 if (!document.documentElement.classList.contains('zen')) return;
                 clearTimeout(zenTimer);
                 applyZen(false);
+            });
+
+            // 敲完了再看一眼：鼠标要是还在外面，这时候才把待办栏收起来。
+            // 回车不算「敲完」（焦点还在输入框，上面那条会拦住），得真的点到别处。
+            input.addEventListener('blur', () => {
+                if (!pointerOutside) return;
+                if (document.documentElement.classList.contains('fullscreen')) return;
+                if (document.documentElement.classList.contains('zen')) return;
+                armZen();
             });
         }
     </script>
