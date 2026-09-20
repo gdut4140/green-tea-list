@@ -382,9 +382,13 @@
             right: 8px;
             top: 50%;
             transform: translateY(-50%);
-            background: var(--primary);
-            color: white;
-            border: none;
+            /* 磨砂，跟着 --glass 滑块走。
+               它压在输入框上面，而输入框是这套体系里最亮的一档
+               （--glass-solid），所以这里得再亮一级 —— 同档的话，
+               按钮会看着像输入框上凹了个洞。 */
+            background: rgba(255, 255, 255, var(--glass-bright));
+            border: 1px solid var(--glass-border);
+            color: var(--text-main);
             width: 36px;
             height: 36px;
             border-radius: 12px;
@@ -393,12 +397,23 @@
             align-items: center;
             justify-content: center;
             transition: 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.18);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+            backdrop-filter: blur(calc(var(--glass-blur) * 0.6)) saturate(180%);
+            -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.6)) saturate(180%);
+        }
+
+        /* 输入框聚焦时会变成纯白，白底上的白按钮就只剩阴影能分界了。
+           跟输入框自己的 focus 样式对齐，也描一条淡边 —— 它那条是
+           rgba(0,0,0,0.18)，按钮压在它上面所以更淡一档。 */
+        input[type="text"]:focus~button.add-btn {
+            background: #fff;
+            border-color: rgba(0, 0, 0, 0.1);
         }
 
         button.add-btn:hover {
-            background: var(--primary-dark);
+            background: #fff;
             transform: translateY(-50%) scale(1.1);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
         }
 
         button.add-btn svg {
