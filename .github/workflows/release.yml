@@ -1,0 +1,88 @@
+# 推一个 v* 的 tag，三个平台的安装包自动构建并挂到 Release 上。
+#
+# 为什么必须上 CI 而不能在本机出：
+#   macOS 的 .dmg / .app 只能在 macOS 上构建（签名和 dmg 的工具链只有 Mac 有），
+#   Linux 的 .deb / .AppImage 只能在 Linux 上构建。Tauri 不支持从 Windows
+#   交叉编译这两者 —— 所以本机永远只出得了 Windows 那个包。
+#
+# 用法：
+#   git tag v1.0.0 && git push origin v1.0.0
+# 然后在 GitHub 的 Releases 页面把草稿过一眼、点发布。
+
+name: 发布
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build:
+    strategy:
+      # 一个平台挂了，别的继续 —— 不然 macOS 的签名问题会把 Windows 的包也拖没
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: '--target aarch64-apple-darwin'   # Apple 芯片
+          - platform: macos-latest
+            args: '--target x86_64-apple-darwin'    # Intel 芯片
+          - platform: ubuntu-22.04
+            args: ''
+          - platform: windows-latest
+            args: ''
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: 装 Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          # macOS 那两个 job 要对应架构的 target，别的平台不用
+          targets: ${{ startsWith(matrix.platform, 'macos') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      # 第一次要编译整个 Tauri 依赖树，不缓存的话每个平台十几分钟
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: 装 Linux 的系统依赖
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: 装前端依赖（只为拿到 Tauri CLI）
+        run: npm ci
+
+      - name: 构建并挂到 Release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'What a Day ${{ github.ref_name }}'
+          # 直接发布。想要「先出草稿、过一眼再发」的话把这里改成 true ——
+          # 草稿不会对任何人可见，得去 Releases 页面手动点发布
+          releaseDraft: false
+          prerelease: false
+          releaseBody: |
+            ## What a Day ${{ github.ref_name }}
+
+            **免安装版**：下载 `what-a-day.exe`（Windows），双击就能跑，不用安装。
+            **安装包**：下载 `What a Day_*_x64-setup.exe`，装进当前用户目录，不需要管理员权限。
+
+            > ⚠️ 没有代码签名，Windows SmartScreen 首次运行会拦一下：
+            > 点「更多信息」→「仍要运行」。
+          args: ${{ matrix.args }}
