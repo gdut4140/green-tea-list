@@ -7,7 +7,7 @@
 #
 # 用法：
 #   git tag v1.0.0 && git push origin v1.0.0
-# 然后在 GitHub 的 Releases 页面把草稿过一眼、点发布。
+# 推完它会自己建好 Release 并挂上三个平台的产物，不用再手动点。
 
 name: 发布
 
@@ -15,6 +15,11 @@ on:
   push:
     tags:
       - 'v*'
+
+# GitHub 现在默认给 workflow 的 token 只读权限，建 Release 会报
+# 「Resource not accessible by integration」—— 必须显式要写权限
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -24,13 +29,13 @@ jobs:
       matrix:
         include:
           - platform: macos-latest
-            args: '--target aarch64-apple-darwin'   # Apple 芯片
+            args: '--target aarch64-apple-darwin --bundles app,dmg'   # Apple 芯片
           - platform: macos-latest
-            args: '--target x86_64-apple-darwin'    # Intel 芯片
+            args: '--target x86_64-apple-darwin --bundles app,dmg'    # Intel 芯片
           - platform: ubuntu-22.04
-            args: ''
+            args: '--bundles deb,appimage'
           - platform: windows-latest
-            args: ''
+            args: '--bundles nsis'
 
     runs-on: ${{ matrix.platform }}
 
