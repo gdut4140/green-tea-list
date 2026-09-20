@@ -91,3 +91,12 @@ jobs:
             > ⚠️ 没有代码签名，Windows SmartScreen 首次运行会拦一下：
             > 点「更多信息」→「仍要运行」。
           args: ${{ matrix.args }}
+
+      # tauri-action 只挂它自己打出来的安装包，裸的那个单文件 exe 不在它的
+      # 产物清单里 —— 单独补一步传上去，不然 Release 说明里承诺的
+      #「免安装版：下载 what-a-day.exe」就成了空头支票。
+      - name: 补上免安装单文件（只有 Windows 有）
+        if: matrix.platform == 'windows-latest'
+        run: gh release upload "${{ github.ref_name }}" "src-tauri/target/release/what-a-day.exe" --clobber
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
