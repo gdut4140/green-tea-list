@@ -6,7 +6,8 @@
 #   交叉编译这两者 —— 所以本机永远只出得了 Windows 那个包。
 #
 # 用法：
-#   git tag v1.0.0 && git push origin v1.0.0
+#   git tag v1.1.0 && git push green-tea-list v1.1.0
+#   （remote 叫 green-tea-list，不是 origin）
 # 推完它会自己建好 Release 并挂上三个平台的产物，不用再手动点。
 
 name: 发布

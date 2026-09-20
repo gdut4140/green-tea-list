@@ -172,7 +172,8 @@ npm run dev        # 开发模式：改根目录的源文件即时刷新
 ### 发一个新版本
 
 ```bash
-git tag v1.1.0 && git push origin v1.1.0
+git tag v1.1.0
+git push green-tea-list v1.1.0      # 这个仓库的 remote 叫 green-tea-list，不是 origin
 ```
 
 推 tag 会触发 [GitHub Actions](.github/workflows/release.yml)：在 Windows / macOS /
