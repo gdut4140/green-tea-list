@@ -17,6 +17,10 @@ tauri-build = { version = "2", features = [] }
 # tray-icon：关掉窗口之后得有个地方把它叫回来，否则藏起来就再也找不到了
 tauri = { version = "2", features = ["tray-icon"] }
 
+# single-instance：点 ✕ 只是 hide，进程还活着。少了它，再双击一次图标
+# 就会起第二个进程 —— 两个托盘、两个窗口，各存各的待办。
+tauri-plugin-single-instance = "2"
+
 # 体积优先 —— 整个应用只有一张网页，不该背几十 MB 的运行时
 [profile.release]
 codegen-units = 1

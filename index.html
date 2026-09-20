@@ -2636,6 +2636,16 @@
                 if (Date.now() < unlockAt) return;
                 collapseToDock();
             });
+
+            // 又双击了一次图标，或者托盘菜单点了「显示主窗口」。
+            // 单实例插件把新的那次启动转成了这个事件（见 src-tauri/src/lib.rs），
+            // 窗口已经被原生层 show 出来了 —— 但如果它之前收成了悬浮块，
+            // 这会儿还只有一百来像素大，得摊回正常大小。
+            if (tauri.event) {
+                tauri.event.listen('show-window', () => {
+                    if (collapsed) expandFromDock();
+                });
+            }
         }
 
         // ========== 卡片位置切换 ==========
