@@ -5,12 +5,12 @@
 // 而那份拷贝下次构建就被覆盖了。
 //
 // 做法：启动先拷一次，之后盯着项目根目录的一级子项，
-// 三个源文件里有谁动过就重新拷一遍。
+// 网页本体里有谁动过就重新拷一遍。
 //
 // 由 tauri.conf.json 的 beforeDevCommand 调用，`tauri dev` 退出时一起结束。
 
 import { watch } from 'node:fs'
-import { FILES, ROOT, copyFrontend } from './frontend.mjs'
+import { FILES, DIRS, ROOT, copyFrontend } from './frontend.mjs'
 
 try {
   await copyFrontend()
@@ -19,7 +19,7 @@ try {
   process.exit(1)
 }
 
-console.log(`👀 监听 ${FILES.join(' / ')}，改动自动同步到 dist/`)
+console.log(`👀 监听 ${[...FILES, ...DIRS].join(' / ')}，改动自动同步到 dist/`)
 
 let copying = false
 let dirty = false
@@ -48,6 +48,8 @@ async function sync() {
 // 盯目录而不是盯单个文件：编辑器用「写临时文件再改名覆盖」保存时，
 // 按文件路径挂的 watcher 会失效，盯目录则不受影响。
 // 非递归只报一级子项，所以 dist/ 内部的写入不会反过来触发这里。
+// （也正因为非递归，backgrounds/ 里面改文件这里收不到 —— 那是背景图，
+//   换图本来就是低频操作，构建时拷一次就够。）
 watch(ROOT, { recursive: false }, (_event, filename) => {
-  if (filename && FILES.includes(filename)) sync()
+  if (filename && (FILES.includes(filename) || DIRS.includes(filename))) sync()
 })

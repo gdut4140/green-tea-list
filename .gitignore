@@ -3,9 +3,8 @@
 /src-tauri/target/
 /src-tauri/gen/
 
-# 图标源图 / 派生图（由 scripts/make-icon.py 生成，可随时重建）
-/scripts/icon-source.png
-/scripts/icon-preview.png
+# 根目录的 icon.png 是图标源图，要提交 —— 改完它跑 `npx tauri icon icon.png`
+# 重新生成 src-tauri/icons/ 下那一整套（各平台尺寸都在里面）
 
 # Node
 /node_modules/

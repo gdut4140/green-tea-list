@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>What a Day</title>
-    <link rel="icon" href="./bg.png" type="image/png">
+    <link rel="icon" href="./backgrounds/cat.jpg" type="image/jpeg">
     <script>
         // 桌面端（Tauri）标记 —— 必须在首屏渲染前打上，否则背景会闪一下。
         // 浏览器直接打开时 window.__TAURI__ 不存在，这一行什么也不做。
@@ -13,17 +13,18 @@
     </script>
     <style>
         :root {
-            /* 壁纸：网页端铺满 body，桌面端铺进卡片；换背景时由 JS 改写这个变量 */
-            --wallpaper: url('./bg.png');
+            /* 壁纸：网页端铺满 body，桌面端铺进卡片；换背景时由 JS 改写这个变量。
+               默认是 backgrounds/ 里的第一张（PRESETS[0]），两处要保持一致 */
+            --wallpaper: url('./backgrounds/cat.jpg');
 
-            /* 配色升级：更清新的抹茶绿 */
-            --primary: #66bb6a;
-            --primary-dark: #43a047;
-            /* 主题色的浅版，给渐变当起点用（进度条那种「由浅到实」的条）。
-               写死的 #a5d6a7 是默认绿对应的浅绿 —— 换壁纸时由 JS 重算成
-               同一个色相，不然进度条会变成「浅绿 → 蓝色」那种两头不搭。 */
-            --primary-light: #a5d6a7;
-            --accent: #dcedc8;
+            /* 主题色：白磨砂。
+               不再是跟着壁纸变的抹茶绿 —— 就是一层白玻璃。
+               所以用法上分两类：「底色」用它（按钮、复选框、进度条），
+               「字和图标」用深色 —— 白底上再放白字就看不见了。 */
+            --primary: #ffffff;
+            --primary-dark: rgba(255, 255, 255, 0.82);
+            --primary-light: rgba(255, 255, 255, 0.45);
+            --accent: rgba(255, 255, 255, 0.7);
             --text-main: #2d3436;
             --text-sub: #636e72;
 
@@ -51,6 +52,11 @@
             --clock-scale-win: 1;
             --clock-scale-full: 1;
 
+            /* 时间字的明暗：0 = 纯黑，1 = 纯白。
+               它待的那块玻璃是白的，所以默认取黑；但壁纸也可能是深色的，
+               那时反而白字才看得清 —— 交给设置里那条滑块。 */
+            --clock-tone: 0;
+
             /* --- 窗口缩放 ---
                窗口模式里卡片自己就是一张定死的 960×680 设计稿，这一层
                transform: scale(--win-scale) 把整张稿子等比放大缩小 ——
@@ -60,7 +66,7 @@
 
             --glass-border: rgba(255, 255, 255, 0.8);
             --shadow-light: 0 10px 40px rgba(0, 0, 0, 0.1);
-            --shadow-hover: 0 15px 35px rgba(50, 150, 50, 0.15);
+            --shadow-hover: 0 15px 35px rgba(0, 0, 0, 0.12);
         }
 
         * {
@@ -201,17 +207,17 @@
         }
 
         .icon-btn:hover svg {
-            fill: var(--primary);
+            fill: var(--text-main);
         }
 
         /* 面板开着时按钮亮着，免得不知道是谁弹出来的 */
         #settingsBtn.active {
             background: rgba(255, 255, 255, var(--glass-bright));
-            color: var(--primary);
+            color: var(--text-main);
         }
 
         #settingsBtn.active svg {
-            fill: var(--primary);
+            fill: var(--text-main);
         }
 
         #bgFileInput {
@@ -258,7 +264,7 @@
 
         .pos-toggle-btn.active {
             background: rgba(255, 255, 255, var(--glass-bright));
-            color: var(--primary);
+            color: var(--text-main);
             box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
             font-weight: 700;
         }
@@ -304,7 +310,7 @@
 
         .quote-hint {
             font-size: 16px;
-            color: var(--primary);
+            color: var(--text-main);
             opacity: 0.6;
             flex-shrink: 0;
             transition: transform 0.3s ease;
@@ -363,8 +369,8 @@
 
         input[type="text"]:focus {
             background: #fff;
-            border-color: var(--primary);
-            box-shadow: 0 4px 20px rgba(102, 187, 106, 0.2);
+            border-color: rgba(0, 0, 0, 0.18);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
         }
 
         input[type="text"]::placeholder {
@@ -387,7 +393,7 @@
             align-items: center;
             justify-content: center;
             transition: 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            box-shadow: 0 4px 10px rgba(102, 187, 106, 0.4);
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.18);
         }
 
         button.add-btn:hover {
@@ -398,7 +404,7 @@
         button.add-btn svg {
             width: 20px;
             height: 20px;
-            fill: white;
+            fill: var(--text-main);
         }
 
         /* --- 列表区域 --- */
@@ -469,7 +475,7 @@
         .checkbox svg {
             width: 14px;
             height: 14px;
-            fill: white;
+            fill: var(--text-main);
             opacity: 0;
             transform: scale(0.5);
             transition: 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
@@ -572,8 +578,9 @@
             font-weight: 700;
             line-height: 1;
             letter-spacing: calc(var(--cs) * 0.038);
-            /* 时间用主题色 —— 换壁纸时跟着图的主色走 */
-            color: var(--primary);
+            /* 时间字的明暗由设置里那条「时间颜色」滑块说了算：
+               0 = 纯黑，1 = 纯白，中间就是各级灰。 */
+            color: rgb(calc(var(--clock-tone) * 255), calc(var(--clock-tone) * 255), calc(var(--clock-tone) * 255));
             font-variant-numeric: tabular-nums;
         }
 
@@ -1094,6 +1101,119 @@
             transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         }
 
+        /* ================= 背景选择器 =================
+
+           参考一个「手风琴画廊」组件：几张图并排，指到哪张哪张展开、
+           其余收窄并转灰，展开那张左下角一个亮色竖条 + 标题。
+
+           铺满整个窗口 —— 选背景时它就是全部。格子用 flex 平分，
+           展开靠 flex-grow 过渡，所以是「把邻居挤窄」而不是浮在上面。
+
+           没做参考里那个 3D 倾斜：往哪边歪要看它在当前展开格的左边还是
+           右边，那是 CSS 拿不到的信息，得 JS 逐个算 —— 为这点弧度不值当。 */
+        .bg-picker {
+            position: fixed;
+            inset: 0;
+            z-index: 400;
+            display: none;
+            padding: 14px;
+            background: rgba(14, 20, 16, 0.5);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+
+        .bg-picker.open {
+            display: flex;
+        }
+
+        /* 窗口模式下窗口本身是 18px 圆角的（四角透出桌面），选择器铺满整窗时
+           得跟着圆 —— 不然它会把窗口的圆角盖成方的。全屏时窗口就是整块屏幕，
+           没有圆角可言，所以这条只管窗口模式。 */
+        html.desktop:not(.fullscreen) .bg-picker {
+            border-radius: 18px;
+        }
+
+        .bg-picker__rail {
+            display: flex;
+            flex: 1;
+            gap: 10px;
+            min-width: 0;
+        }
+
+        .bp-panel {
+            position: relative;
+            flex: 1 1 0;
+            min-width: 0;
+            padding: 0;
+            border: none;
+            border-radius: 16px;
+            overflow: hidden;
+            cursor: pointer;
+            background-color: #0a0713;
+            background-size: cover;
+            background-position: center;
+            /* 没指到的那几张：灰的、压暗的 */
+            filter: grayscale(1) brightness(0.72);
+            transition: flex-grow 0.45s cubic-bezier(0.4, 0, 0.2, 1),
+                filter 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* 展开：涨到 6 份，其余仍是 1 份，于是它抢走大部分宽度 */
+        .bp-panel.is-active {
+            flex-grow: 6;
+            filter: none;
+        }
+
+        /* 左下角那条亮色竖条 + 标题，只在展开那张上露面 */
+        .bp-panel__bar,
+        .bp-panel__label {
+            position: absolute;
+            bottom: 22px;
+            opacity: 0;
+            transform: translateX(-14px);
+            transition: opacity 0.35s ease, transform 0.35s ease;
+            pointer-events: none;
+        }
+
+        .bp-panel.is-active .bp-panel__bar,
+        .bp-panel.is-active .bp-panel__label {
+            opacity: 1;
+            transform: none;
+        }
+
+        .bp-panel__bar {
+            left: 22px;
+            width: 3px;
+            height: 26px;
+            border-radius: 3px;
+            background: var(--primary);
+            box-shadow: 0 0 12px var(--primary);
+        }
+
+        .bp-panel__label {
+            left: 37px;
+            color: #fff;
+            font-size: 15px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            text-shadow: 0 2px 14px rgba(0, 0, 0, 0.55);
+        }
+
+        /* 默认那张右上角挂个小标 */
+        .bp-panel.is-default::after {
+            content: '默认';
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            padding: 3px 8px;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.85);
+            color: var(--text-main);
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+
         /* ================= 设置面板 =================
 
            头部那颗齿轮弹出来的东西：换背景、磨砂调节、两个显示开关，
@@ -1169,7 +1289,7 @@
 
         .sp-btn:hover {
             background: #fff;
-            color: var(--primary);
+            color: var(--text-main);
             box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1);
         }
 
@@ -1212,7 +1332,7 @@
             height: 16px;
             border-radius: 50%;
             background: #fff;
-            border: 2px solid var(--primary);
+            border: 2px solid rgba(0, 0, 0, 0.28);
             box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
             cursor: pointer;
             transition: transform 0.15s ease, box-shadow 0.15s ease;
@@ -1222,6 +1342,19 @@
             /* 只放大一点点：再大就顶到凹槽边上了，包不住 */
             transform: scale(1.12);
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+        }
+
+        /* 「时间颜色」那条的凹槽直接铺一道黑到白的渐变 ——
+           它拉的就是明暗，凹槽本身就该长成明暗 */
+        .sp-row input[type="range"].sp-tone {
+            background: linear-gradient(90deg, #000, #fff);
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28);
+        }
+
+        /* 圆钮在深色那头要能看清，加一圈白边反过来衬 */
+        .sp-row input[type="range"].sp-tone::-webkit-slider-thumb {
+            border-color: #fff;
+            box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 1px 4px rgba(0, 0, 0, 0.35);
         }
 
         /* 滑块和管它的那颗圆点挤一行：点跟在滑块屁股后面，谁管谁一目了然
@@ -1273,7 +1406,7 @@
             width: 9px;
             height: 9px;
             border-radius: 50%;
-            background: var(--primary);
+            background: var(--text-main);
             opacity: 0;
             transform: scale(0.4);
             transition: 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
@@ -1285,7 +1418,7 @@
 
         .sp-dot.on {
             background: rgba(255, 255, 255, var(--glass-bright));
-            border-color: var(--primary);
+            border-color: var(--text-main);
         }
 
         .sp-dot.on::after {
@@ -1294,7 +1427,7 @@
         }
 
         /* 「显示格言」那颗：占满一行，亮着 = 显示中。
-           开关状态靠颜色说 —— 绿字绿边玻璃 = 开，灰字 = 关。 */
+           开关状态靠颜色说 —— 深字深边玻璃 = 开，灰字 = 关。 */
         .sp-toggle {
             width: 100%;
             flex: none;
@@ -1303,8 +1436,8 @@
 
         .sp-toggle.on {
             background: rgba(255, 255, 255, var(--glass-bright));
-            border-color: var(--primary);
-            color: var(--primary);
+            border-color: var(--text-main);
+            color: var(--text-main);
         }
 
         /* 设置里关掉格言。
@@ -1382,12 +1515,17 @@
         <span class="quote-text" id="quoteText"></span>
     </div>
 
+    <!-- 背景选择器：铺满整块窗口，五张预设并排成手风琴 -->
+    <div class="bg-picker" id="bgPicker">
+        <div class="bg-picker__rail" id="bgPickerRail"></div>
+    </div>
+
     <!-- 设置面板：换背景、磨砂、显示开关都收在这里。
          和卡片分家的理由同 .quote-panel -->
     <div class="settings-panel" id="settingsPanel">
         <div class="sp-row sp-actions">
             <button class="sp-btn" id="bgUploadBtn">换背景</button>
-            <button class="sp-btn" id="bgResetBtn">恢复默认</button>
+            <button class="sp-btn" id="bgPickerBtn">选背景</button>
         </div>
         <label class="sp-row">
             <span class="sp-label">磨砂透明度</span>
@@ -1413,6 +1551,10 @@
                     title="全屏时间 · 显示 / 隐藏"></button>
             </div>
         </div>
+        <label class="sp-row">
+            <span class="sp-label">时间颜色</span>
+            <input type="range" class="sp-tone" id="clockTone" min="0" max="100" step="5" value="0">
+        </label>
         <div class="sp-row">
             <button class="sp-btn sp-toggle on" id="quoteToggle">显示格言</button>
         </div>
@@ -1959,176 +2101,49 @@
             drag = null;
         }
 
-        // ========== 背景图片上传 & 颜色提取 ==========
+        // ========== 背景 ==========
+        // 内置预设 + 上传自定义，外加把选中的记下来。
+        //
+        // 这里**没有**「从图片提取主题色」那套了 —— 配色是固定的，
+        // 不再跟着壁纸走（见 CSS 顶部 --primary 那一组）。
         const bgFileInput = document.getElementById('bgFileInput');
         const bgUploadBtn = document.getElementById('bgUploadBtn');
-        const bgResetBtn = document.getElementById('bgResetBtn');
+        const bgPickerBtn = document.getElementById('bgPickerBtn');
+
+        // 内置背景。第一张是默认，resetBackground() 用的就是它。
+        // 路径相对于 index.html —— 打包时整个 backgrounds/ 会被拷进 dist/。
+        const PRESETS = [
+            { file: 'backgrounds/cat.jpg', label: '午后' },
+            { file: 'backgrounds/meadow.jpg', label: '草原' },
+            { file: 'backgrounds/sea.jpg', label: '海风' },
+            { file: 'backgrounds/flower.jpg', label: '花海' },
+            { file: 'backgrounds/snow.jpg', label: '雪夜' },
+        ];
+        const DEFAULT_BG = PRESETS[0].file;
 
         // 存储键名
         const BG_STORAGE_KEY = 'custom_bg_image_v2';
-        const BG_COLOR_KEY = 'custom_bg_color_v2';
 
-        // RGB 转 HSL
-        function rgbToHsl(r, g, b) {
-            r /= 255; g /= 255; b /= 255;
-            const max = Math.max(r, g, b), min = Math.min(r, g, b);
-            let h, s, l = (max + min) / 2;
-            if (max === min) {
-                h = s = 0;
-            } else {
-                const d = max - min;
-                s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-                switch (max) {
-                    case r: h = ((g - b) / d + (g < b ? 6 : 0)) / 6; break;
-                    case g: h = ((b - r) / d + 2) / 6; break;
-                    case b: h = ((r - g) / d + 4) / 6; break;
-                }
-            }
-            return { h: h * 360, s: s * 100, l: l * 100 };
-        }
-
-        // HSL 转 RGB 字符串
-        function hslToRgbStr(h, s, l) {
-            s /= 100; l /= 100;
-            const a = s * Math.min(l, 1 - l);
-            const f = n => {
-                const k = (n + h / 30) % 12;
-                const color = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
-                return Math.round(255 * color);
-            };
-            return `rgb(${f(0)}, ${f(8)}, ${f(4)})`;
-        }
-
-        // 从图片提取主色调
-        function extractDominantColor(imageSrc, callback) {
-            const img = new Image();
-            img.onload = function () {
-                const canvas = document.createElement('canvas');
-                const size = 100;
-                canvas.width = size;
-                canvas.height = size;
-                const ctx = canvas.getContext('2d');
-                ctx.drawImage(img, 0, 0, size, size);
-                const imageData = ctx.getImageData(0, 0, size, size);
-                const pixels = imageData.data;
-
-                // 颜色量化桶
-                const buckets = {};
-                const step = 32; // 8 级/通道 → 512 个桶
-
-                for (let i = 0; i < pixels.length; i += 4) {
-                    const r = pixels[i];
-                    const g = pixels[i + 1];
-                    const b = pixels[i + 2];
-                    const a = pixels[i + 3];
-
-                    // 跳过透明 / 过暗 / 过亮像素
-                    if (a < 128) continue;
-                    const brightness = (r + g + b) / 3;
-                    if (brightness < 20 || brightness > 235) continue;
-
-                    const rb = Math.floor(r / step);
-                    const gb = Math.floor(g / step);
-                    const bb = Math.floor(b / step);
-                    const key = `${rb},${gb},${bb}`;
-
-                    if (!buckets[key]) {
-                        buckets[key] = { count: 0, r: 0, g: 0, b: 0 };
-                    }
-                    buckets[key].count++;
-                    buckets[key].r += r;
-                    buckets[key].g += g;
-                    buckets[key].b += b;
-                }
-
-                // 找像素最多的桶
-                let maxBucket = null;
-                let maxCount = 0;
-                for (const key in buckets) {
-                    if (buckets[key].count > maxCount) {
-                        maxCount = buckets[key].count;
-                        maxBucket = buckets[key];
-                    }
-                }
-
-                if (maxBucket && maxCount > 5) {
-                    const r = Math.round(maxBucket.r / maxCount);
-                    const g = Math.round(maxBucket.g / maxCount);
-                    const b = Math.round(maxBucket.b / maxCount);
-                    callback({ r, g, b });
-                } else {
-                    callback(null);
-                }
-            };
-            img.onerror = () => callback(null);
-            img.src = imageSrc;
-        }
-
-        // 根据主色更新 CSS 变量
-        function updateThemeColors(r, g, b) {
-            const root = document.documentElement;
-            const { h, s, l } = rgbToHsl(r, g, b);
-
-            // 主色：保持原色调，调整饱和度到 45%-65%，亮度到 50%-60%
-            const primaryS = Math.max(40, Math.min(65, s));
-            const primaryL = Math.max(45, Math.min(60, l));
-            const primary = hslToRgbStr(h, primaryS, primaryL);
-
-            // 深色：亮度降低 15%
-            const darkL = Math.max(20, primaryL - 15);
-            const primaryDark = hslToRgbStr(h, primaryS, darkL);
-
-            // 浅色：同一色相，亮度 +18（和默认绿的 #66bb6a → #a5d6a7 是同一档）。
-            // 进度条那种「由浅到实」的渐变拿它当起点，换壁纸时两头一起变。
-            const lightL = Math.min(88, primaryL + 18);
-            const primaryLight = hslToRgbStr(h, primaryS, lightL);
-
-            // 强调色：非常淡的版本
-            const accentL = Math.min(95, primaryL + 35);
-            const accentS = Math.max(15, primaryS - 20);
-            const accent = hslToRgbStr(h, accentS, accentL);
-
-            root.style.setProperty('--primary', primary);
-            root.style.setProperty('--primary-dark', primaryDark);
-            root.style.setProperty('--primary-light', primaryLight);
-            root.style.setProperty('--accent', accent);
-        }
-
-        // 重置为默认主题色
-        function resetThemeColors() {
-            const root = document.documentElement;
-            root.style.removeProperty('--primary');
-            root.style.removeProperty('--primary-dark');
-            root.style.removeProperty('--primary-light');
-            root.style.removeProperty('--accent');
-        }
-
-        // 应用背景图片
-        function applyBackground(imageDataUrl) {
+        // 应用背景。传进来的是「能塞进 CSS url() 的东西」——
+        // 预设是相对路径，上传的自定义图是 data URL，两者走同一条路。
+        function applyBackground(src) {
             // 壁纸写在 CSS 变量上：网页端 body 用，桌面端卡片用
-            document.documentElement.style.setProperty('--wallpaper', `url('${imageDataUrl}')`);
+            document.documentElement.style.setProperty('--wallpaper', `url('${src}')`);
             // 同步更新 favicon（网页端）/ 任务栏图标（桌面端）
             const favicon = document.querySelector('link[rel="icon"]');
-            if (favicon) favicon.href = imageDataUrl;
-            syncAppIcon(imageDataUrl);
-            // 保存到 localStorage
-            try {
-                localStorage.setItem(BG_STORAGE_KEY, imageDataUrl);
-            } catch (e) {
-                console.warn('背景图片过大，无法保存到本地存储');
-            }
+            if (favicon) favicon.href = src;
+            syncAppIcon(src);
         }
 
-        // 重置背景
-        function resetBackground() {
-            document.documentElement.style.setProperty('--wallpaper', "url('./bg.png')");
-            // 重置 favicon / 任务栏图标
-            const favicon = document.querySelector('link[rel="icon"]');
-            if (favicon) favicon.href = './bg.png';
-            syncAppIcon('./bg.png');
-            localStorage.removeItem(BG_STORAGE_KEY);
-            localStorage.removeItem(BG_COLOR_KEY);
-            resetThemeColors();
+        // 记住选择。预设存路径、自定义存 data URL，都是字符串。
+        // 上传的大图有可能撑爆 localStorage 配额，那就只本次有效、不记住 ——
+        // 总好过抛出去让整件事半途而废。
+        function rememberBackground(src) {
+            try {
+                localStorage.setItem(BG_STORAGE_KEY, src);
+            } catch (e) {
+                console.warn('背景太大，没能存进本地存储：本次有效，重启回到默认');
+            }
         }
 
         // 处理图片文件
@@ -2174,18 +2189,9 @@
                         finalDataUrl = encodeWallpaper(img) || finalDataUrl;
                     }
 
-                    // 设置背景
+                    // 设置背景并记住（不再取色 —— 配色是固定的）
                     applyBackground(finalDataUrl);
-
-                    // 提取主色并更新主题
-                    extractDominantColor(finalDataUrl, function (color) {
-                        if (color) {
-                            updateThemeColors(color.r, color.g, color.b);
-                            try {
-                                localStorage.setItem(BG_COLOR_KEY, JSON.stringify(color));
-                            } catch (e) { }
-                        }
-                    });
+                    rememberBackground(finalDataUrl);
                 };
                 img.src = dataUrl;
             };
@@ -2205,7 +2211,10 @@
             // 文件对话框是模态的，回来时「点外面关闭」不会触发，手动收一下
             closeSettings();
         });
-        bgResetBtn.addEventListener('click', resetBackground);
+        bgPickerBtn.addEventListener('click', () => {
+            closeSettings();
+            openBgPicker();
+        });
 
         // 支持拖拽上传
         document.body.addEventListener('dragover', (e) => {
@@ -2220,35 +2229,96 @@
             }
         });
 
-        // 初始化：从 localStorage 恢复自定义背景
+        // 初始化：把上次选的背景贴回来。
+        // 存的可能是预设路径（短），也可能是上传的 data URL（长）——
+        // 后者有可能长得超过 CSS 吃得下的长度，那就要先重压一遍再贴。
         (function initBackground() {
             const savedBg = localStorage.getItem(BG_STORAGE_KEY);
-            if (savedBg) {
-                if (savedBg.length > WALLPAPER_BUDGET) {
-                    // 老版本存下来的图可能超过了 CSS 吃得下的长度（2MB 上限），
-                    // 那样贴上去等于没贴。重新压一遍再存回去 ——
-                    // 顺便把被它占掉的 localStorage 空间腾出来。
-                    const img = new Image();
-                    img.onload = () => applyBackground(encodeWallpaper(img) || savedBg);
-                    img.onerror = () => applyBackground(savedBg);
-                    img.src = savedBg;
-                } else {
-                    document.documentElement.style.setProperty('--wallpaper', `url('${savedBg}')`);
-                    // 恢复 favicon / 任务栏图标
-                    const favicon = document.querySelector('link[rel="icon"]');
-                    if (favicon) favicon.href = savedBg;
-                    syncAppIcon(savedBg);
-                }
+            if (!savedBg) return;
 
-                const savedColor = localStorage.getItem(BG_COLOR_KEY);
-                if (savedColor) {
-                    try {
-                        const c = JSON.parse(savedColor);
-                        updateThemeColors(c.r, c.g, c.b);
-                    } catch (e) { }
-                }
+            if (savedBg.length > WALLPAPER_BUDGET) {
+                // 重压一遍再存回去，顺便把被它占掉的 localStorage 空间腾出来
+                const img = new Image();
+                img.onload = () => {
+                    const shrunk = encodeWallpaper(img) || savedBg;
+                    applyBackground(shrunk);
+                    rememberBackground(shrunk);
+                };
+                img.onerror = () => applyBackground(savedBg);
+                img.src = savedBg;
+            } else {
+                applyBackground(savedBg);
             }
         })();
+
+        /* ============================================================
+           背景选择器
+
+           样式参考一个「手风琴画廊」组件：几张图并排，指到哪张哪张展开、
+           其余收窄并转成灰的，展开那张左下角有一个亮色小竖条 + 标题。
+
+           五张图都是内置的预设（backgrounds/ 里），点一张就直接换上。
+           整块铺满窗口 —— 选背景时它就是这个软件的全部。
+           ============================================================ */
+        const bgPicker = document.getElementById('bgPicker');
+        const bgPickerRail = document.getElementById('bgPickerRail');
+
+        // 一次把五个格子搭出来。用 DOM 而不是 innerHTML 拼字符串，
+        // 是因为每格都要挂 hover / click，拼完还得再查一遍 DOM，反而绕。
+        PRESETS.forEach((preset, i) => {
+            const panel = document.createElement('button');
+            panel.className = 'bp-panel';
+            panel.type = 'button';
+            panel.dataset.file = preset.file;
+            panel.style.backgroundImage = `url('${preset.file}')`;
+            panel.innerHTML = '<span class="bp-panel__bar"></span><span class="bp-panel__label"></span>';
+            panel.querySelector('.bp-panel__label').textContent = preset.label;
+            if (i === 0) panel.classList.add('is-default');
+            bgPickerRail.appendChild(panel);
+        });
+
+        const bgPanels = [...bgPickerRail.querySelectorAll('.bp-panel')];
+
+        // 指到哪张哪张展开。用类名而不是 :hover —— 展开是个多元素的联动
+        // （自家 flex-grow 变大、邻居缩小），:hover 只能管到自己。
+        bgPanels.forEach(panel => {
+            panel.addEventListener('pointerenter', () => {
+                bgPanels.forEach(p => p.classList.toggle('is-active', p === panel));
+            });
+            panel.addEventListener('click', () => {
+                applyBackground(panel.dataset.file);
+                rememberBackground(panel.dataset.file);
+                markActivePreset(panel.dataset.file);
+                closeBgPicker();
+            });
+        });
+
+        // 打开时默认展开当前正在用的那张，没有就展开第一张
+        function markActivePreset(file) {
+            const current = localStorage.getItem(BG_STORAGE_KEY) || DEFAULT_BG;
+            bgPanels.forEach(p => p.classList.toggle('is-active', p.dataset.file === current));
+        }
+
+        function openBgPicker() {
+            markActivePreset();
+            bgPicker.classList.add('open');
+        }
+
+        function closeBgPicker() {
+            bgPicker.classList.remove('open');
+        }
+
+        bgPicker.addEventListener('click', (e) => {
+            // 点空白处（不是格子）就关掉
+            if (!e.target.closest('.bp-panel')) closeBgPicker();
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && bgPicker.classList.contains('open')) {
+                e.stopPropagation();
+                closeBgPicker();
+            }
+        }, true);
 
         // ========== 卡片位置切换 ==========
         const POS_STORAGE_KEY = 'card_position_v1';
@@ -2443,6 +2513,7 @@
         const glassBlur = document.getElementById('glassBlur');
         const clockScaleWin = document.getElementById('clockScaleWin');
         const clockScaleFull = document.getElementById('clockScaleFull');
+        const clockTone = document.getElementById('clockTone');
         const showDotWin = document.getElementById('dotClockWin');
         const showDotFull = document.getElementById('dotClockFull');
         const quoteToggle = document.getElementById('quoteToggle');
@@ -2450,7 +2521,7 @@
         // 默认值就是 index.html 里写死的那些
         const DEFAULTS = {
             alpha: 0.55, blur: 20,
-            clockScaleWin: 1, clockScaleFull: 1,
+            clockScaleWin: 1, clockScaleFull: 1, clockTone: 0,
             clockWin: true, clockFull: true, quote: true
         };
         let settings = Object.assign({}, DEFAULTS);
@@ -2467,6 +2538,7 @@
             root.style.setProperty('--glass-blur', settings.blur + 'px');
             root.style.setProperty('--clock-scale-win', settings.clockScaleWin);
             root.style.setProperty('--clock-scale-full', settings.clockScaleFull);
+            root.style.setProperty('--clock-tone', settings.clockTone);
             // 两块时间各藏各的，互不牵连
             root.classList.toggle('hide-clock-win', !settings.clockWin);
             root.classList.toggle('hide-clock-full', !settings.clockFull);
@@ -2485,6 +2557,7 @@
             glassBlur.value = settings.blur;
             clockScaleWin.value = Math.round(settings.clockScaleWin * 100);
             clockScaleFull.value = Math.round(settings.clockScaleFull * 100);
+            clockTone.value = Math.round(settings.clockTone * 100);
         }
 
         // 存和生效分开：绝大多数控件是「边拖边生效」，
@@ -2536,6 +2609,13 @@
             settings.clockScaleFull = Number(clockScaleFull.value) / 100;
             saveSettings();
             applySettings();
+        });
+
+        // 时间颜色：黑到白。不用像字号那样「先淡出再改」—— 改的是颜色不是
+        // 尺寸，没有「看着它变形」这回事，当场变反而更直观。
+        clockTone.addEventListener('input', () => {
+            settings.clockTone = Number(clockTone.value) / 100;
+            commitSettings();
         });
 
         // 两颗圆点就是开关本身，按一下翻个面
