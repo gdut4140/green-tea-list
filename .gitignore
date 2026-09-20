@@ -12,6 +12,11 @@
 # 构建日志
 *.log
 
+# 无头预览用的临时文件（见 docs/NOTES.md 第六节）—— 留在根目录才找得到
+# quotes.js / backgrounds/，所以不入库
+_preview*.html
+_shot-*
+
 # 系统杂项
 .DS_Store
 Thumbs.db
