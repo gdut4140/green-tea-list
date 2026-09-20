@@ -1,0 +1,18 @@
+# 构建产物
+/dist/
+/src-tauri/target/
+/src-tauri/gen/
+
+# 图标源图 / 派生图（由 scripts/make-icon.py 生成，可随时重建）
+/scripts/icon-source.png
+/scripts/icon-preview.png
+
+# Node
+/node_modules/
+
+# 构建日志
+*.log
+
+# 系统杂项
+.DS_Store
+Thumbs.db

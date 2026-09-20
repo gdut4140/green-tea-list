@@ -1,0 +1,16 @@
+{
+  "name": "what-a-day",
+  "version": "1.0.0",
+  "private": true,
+  "description": "What a Day · 轻量待办桌面小组件",
+  "comment": "只为打包存在。应用本体仍是零依赖的 index.html + quotes.js + bg.png。",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "portable": "tauri build --no-bundle",
+    "icon": "tauri icon"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.11.4"
+  }
+}
