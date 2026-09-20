@@ -1,6 +1,6 @@
 [package]
 name = "what-a-day"
-version = "1.0.0"
+version = "1.1.0"
 description = "What a Day · 轻量待办桌面小组件"
 authors = ["ruan-weibo"]
 edition = "2021"
@@ -14,7 +14,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+# tray-icon：关掉窗口之后得有个地方把它叫回来，否则藏起来就再也找不到了
+tauri = { version = "2", features = ["tray-icon"] }
 
 # 体积优先 —— 整个应用只有一张网页，不该背几十 MB 的运行时
 [profile.release]

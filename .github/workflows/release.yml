@@ -85,11 +85,17 @@ jobs:
           releaseBody: |
             ## What a Day ${{ github.ref_name }}
 
-            **免安装版**：下载 `what-a-day.exe`（Windows），双击就能跑，不用安装。
-            **安装包**：下载 `What a Day_*_x64-setup.exe`，装进当前用户目录，不需要管理员权限。
+            | 系统 | 下载 |
+            |---|---|
+            | **Windows** | `what-a-day.exe` —— 免安装，双击就跑<br>`What a Day_*_x64-setup.exe` —— 安装包，装进当前用户目录，**不需要管理员权限** |
+            | **macOS** | `What.a.Day_*_aarch64.dmg`（Apple 芯片）<br>`What.a.Day_*_x64.dmg`（Intel 芯片） |
+            | **Linux** | `What.a.Day_*_amd64.deb`（Debian / Ubuntu）<br>`What.a.Day_*_amd64.AppImage`（通用免安装） |
 
-            > ⚠️ 没有代码签名，Windows SmartScreen 首次运行会拦一下：
-            > 点「更多信息」→「仍要运行」。
+            > ⚠️ **没有代码签名**，两个系统都会拦一下 —— 这是个人开发者应用的常态，不是病毒提示：
+            >
+            > - **Windows**：SmartScreen 蓝屏 →「更多信息」→「仍要运行」
+            > - **macOS**：可能直接说「已损坏」→ 右键点图标选「打开」，或者跑
+            >   `xattr -dr com.apple.quarantine "/Applications/What a Day.app"`
           args: ${{ matrix.args }}
 
       # tauri-action 只挂它自己打出来的安装包，裸的那个单文件 exe 不在它的
